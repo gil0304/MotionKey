@@ -1,0 +1,113 @@
+// Motion Key Login - Prisma schema
+// Mirrors the DB design section of the spec.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  trustedDevices  TrustedDevice[]
+  loginChallenges LoginChallenge[]
+  loginEvents     LoginEvent[]
+
+  @@map("users")
+}
+
+model TrustedDevice {
+  id          String     @id @default(cuid())
+  userId      String     @map("user_id")
+  deviceName  String     @map("device_name")
+  deviceType  DeviceType @map("device_type")
+  publicKey   String     @map("public_key")
+  pushToken   String?    @map("push_token")
+  isActive    Boolean    @default(true) @map("is_active")
+  lastUsedAt  DateTime?  @map("last_used_at")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  revokedAt   DateTime?  @map("revoked_at")
+
+  user                User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvedChallenges  LoginChallenge[] @relation("ApprovedDevice")
+  loginEvents         LoginEvent[]
+
+  @@index([userId])
+  @@map("trusted_devices")
+}
+
+enum DeviceType {
+  ios
+  android
+  web
+}
+
+model LoginChallenge {
+  id                String           @id @default(cuid())
+  userId            String           @map("user_id")
+  nonce             String           @unique
+  status            ChallengeStatus  @default(pending)
+  expiresAt         DateTime         @map("expires_at")
+  approvedDeviceId  String?          @map("approved_device_id")
+  ipAddress         String?          @map("ip_address")
+  userAgent         String?          @map("user_agent")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  approvedAt        DateTime?        @map("approved_at")
+  rejectedAt        DateTime?        @map("rejected_at")
+
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvedDevice  TrustedDevice? @relation("ApprovedDevice", fields: [approvedDeviceId], references: [id])
+  loginEvents     LoginEvent[]
+
+  @@index([userId, status])
+  @@index([expiresAt])
+  @@map("login_challenges")
+}
+
+enum ChallengeStatus {
+  pending
+  opened
+  approved
+  rejected
+  expired
+}
+
+model LoginEvent {
+  id          String         @id @default(cuid())
+  userId      String         @map("user_id")
+  challengeId String?        @map("challenge_id")
+  deviceId    String?        @map("device_id")
+  eventType   LoginEventType @map("event_type")
+  result      String?
+  ipAddress   String?        @map("ip_address")
+  userAgent   String?        @map("user_agent")
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge LoginChallenge? @relation(fields: [challengeId], references: [id], onDelete: SetNull)
+  device    TrustedDevice?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("login_events")
+}
+
+enum LoginEventType {
+  login_started
+  push_sent
+  phone_opened
+  face_id_success
+  motion_success
+  approved
+  rejected
+  expired
+  failed
+}

@@ -1,0 +1,41 @@
+name: MotionKeyApp
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+
+targets:
+  MotionKeyApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: MotionKeyApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.MotionKeyApp
+        PRODUCT_NAME: MotionKeyApp
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: MotionKeyApp/Info.plist
+        # Leave team empty — simulator builds without signing. Set this
+        # to your Apple Developer Team ID when building for a device.
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_EMIT_LOC_STRINGS: YES
+        ENABLE_PREVIEWS: YES
+    entitlements:
+      path: MotionKeyApp/MotionKeyApp.entitlements
+      properties:
+        # 'development' for sandbox / Xcode-signed builds. Requires a real
+        # team + Push capability provisioning to actually deliver pushes.
+        aps-environment: development
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.example.MotionKeyApp

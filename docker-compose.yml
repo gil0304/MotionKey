@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: motionkey-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: motionkey
+    ports:
+      # Host 5433 to avoid clashing with a Homebrew postgres on 5432.
+      - "5433:5432"
+    volumes:
+      - motionkey-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d motionkey"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  motionkey-pgdata:
