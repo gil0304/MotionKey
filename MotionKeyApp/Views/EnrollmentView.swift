@@ -16,6 +16,7 @@ struct EnrollmentView: View {
     @State private var parsed: EnrollmentURL? = nil
     @State private var error: String? = nil
     @State private var enrolledAccount: Account? = nil
+    @State private var showScanner: Bool = false
 
     enum Stage: Equatable {
         case input
@@ -47,6 +48,12 @@ struct EnrollmentView: View {
                     await loadInfo(url)
                 }
             }
+            .sheet(isPresented: $showScanner) {
+                QRScanView(isPresented: $showScanner) { code in
+                    pastedURL = code
+                    Task { await parseAndLoad() }
+                }
+            }
         }
     }
 
@@ -54,9 +61,25 @@ struct EnrollmentView: View {
 
     private var inputForm: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Web の「2段階認証」画面に表示された motionkey:// リンクをここに貼り付けてください。QR スキャンは次のフェーズで実装予定。")
+            Text("Web の「2段階認証」画面に表示された QR をスキャンするか、リンクを貼り付けてください。")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+
+            Button {
+                showScanner = true
+            } label: {
+                Label("QR をスキャン", systemImage: "qrcode.viewfinder")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+            }
+            .buttonStyle(.borderedProminent)
+
+            HStack {
+                Rectangle().fill(.secondary.opacity(0.3)).frame(height: 1)
+                Text("または").font(.caption).foregroundStyle(.secondary)
+                Rectangle().fill(.secondary.opacity(0.3)).frame(height: 1)
+            }
+
             TextField("motionkey://enroll?token=...&base=...", text: $pastedURL, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .autocapitalization(.none)
@@ -68,11 +91,11 @@ struct EnrollmentView: View {
             Button {
                 Task { await parseAndLoad() }
             } label: {
-                Text("次へ")
+                Text("リンクから進む")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.bordered)
             .disabled(pastedURL.isEmpty)
             Spacer()
         }

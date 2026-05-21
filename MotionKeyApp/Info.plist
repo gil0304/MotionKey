@@ -48,6 +48,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Web で表示される QR コードを読み取って 2段階認証を登録します。</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>ログイン承認の本人確認のため Face ID を使用します。</string>
 	<key>UIBackgroundModes</key>
