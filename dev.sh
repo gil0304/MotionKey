@@ -12,6 +12,24 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+# Kill any stale Next.js / WS bridge from a previous run so this script is
+# safely re-runnable as a restart. Postgres is left alone (idempotent).
+stop_port() {
+  local port="$1" name="$2"
+  local pids
+  pids=$(lsof -ti:"$port" 2>/dev/null || true)
+  if [ -n "$pids" ]; then
+    echo "[dev] stopping previous $name on :$port (pids: $pids)"
+    kill $pids 2>/dev/null || true
+    # Give them a moment to release the port; SIGKILL if still hanging.
+    sleep 1
+    pids=$(lsof -ti:"$port" 2>/dev/null || true)
+    [ -n "$pids" ] && kill -9 $pids 2>/dev/null || true
+  fi
+}
+stop_port 3000 "Next.js dev"
+stop_port 4001 "WebSocket bridge"
+
 echo "[dev] Postgres: docker compose up -d"
 docker compose up -d >/dev/null
 
@@ -33,18 +51,27 @@ if [ ! -d node_modules/.prisma ]; then
   npx prisma generate >/dev/null
 fi
 
+CLEANED=0
 cleanup() {
+  [ "$CLEANED" = "1" ] && return
+  CLEANED=1
   echo ""
   echo "[dev] stopping..."
-  kill 0 2>/dev/null || true
+  [ -n "${NEXT_PID:-}" ] && kill "$NEXT_PID" 2>/dev/null || true
+  [ -n "${WS_PID:-}" ]   && kill "$WS_PID"   2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
 
 echo "[dev] starting Next.js -> http://localhost:3000"
 npm run dev &
+NEXT_PID=$!
 
 echo "[dev] starting WebSocket bridge -> ws://localhost:4001"
 npm run ws &
+WS_PID=$!
 
-# Exit when either child exits; trap will clean the rest up.
-wait -n
+# Block until either child dies (or the user Ctrl+Cs, which the trap handles).
+# `wait -n` would be ideal but is bash 4.3+ — macOS ships bash 3.2, so poll.
+while kill -0 "$NEXT_PID" 2>/dev/null && kill -0 "$WS_PID" 2>/dev/null; do
+  sleep 1
+done
