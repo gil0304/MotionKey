@@ -52,6 +52,8 @@ struct PushApprovalContainer: View {
     }
 
     private func load() async {
+        print("[push-container] loading account=\(ref.accountId) challenge=\(ref.challengeId)")
+        print("[push-container] store has \(store.accounts.count) accounts: \(store.accounts.map(\.id))")
         guard let acc = store.accounts.first(where: { $0.id == ref.accountId }) else {
             error = "このアカウント (\(ref.accountId)) はこの端末に登録されていません。"
             return
@@ -62,7 +64,9 @@ struct PushApprovalContainer: View {
                 id: ref.challengeId,
                 for: acc,
             )
+            print("[push-container] challenge loaded; ready for approval")
         } catch {
+            print("[push-container] fetchChallenge failed: \(error)")
             self.error = error.localizedDescription
         }
     }

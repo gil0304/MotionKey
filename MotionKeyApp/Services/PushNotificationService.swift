@@ -106,12 +106,14 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
     ) async {
         let userInfo = response.notification.request.content.userInfo
+        print("[push] tap received; userInfo keys=\(Array(userInfo.keys))")
         guard let accountId = userInfo["accountId"] as? String,
               let challengeId = userInfo["challengeId"] as? String
         else {
             print("[push] notification tap missing accountId/challengeId; userInfo=\(userInfo)")
             return
         }
+        print("[push] routing to account=\(accountId) challenge=\(challengeId)")
         await MainActor.run {
             self.pendingApproval = PushApprovalRef(
                 accountId: accountId,

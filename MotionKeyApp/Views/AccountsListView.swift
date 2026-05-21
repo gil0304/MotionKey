@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct AccountsListView: View {
+    @EnvironmentObject var lock: AppLockService
     @EnvironmentObject var store: AccountStore
+    @EnvironmentObject var push: PushNotificationService
     @Binding var pendingEnrollment: EnrollmentURL?
     @State private var showAdd = false
 
@@ -33,10 +35,16 @@ struct AccountsListView: View {
             }
             .sheet(isPresented: $showAdd) {
                 EnrollmentView(initialURL: nil)
+                    .environmentObject(lock)
+                    .environmentObject(store)
+                    .environmentObject(push)
             }
             // Deep links from QR / email links pre-fill the EnrollmentView.
             .sheet(item: $pendingEnrollment) { url in
                 EnrollmentView(initialURL: url)
+                    .environmentObject(lock)
+                    .environmentObject(store)
+                    .environmentObject(push)
             }
         }
     }
