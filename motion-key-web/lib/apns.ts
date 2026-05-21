@@ -90,13 +90,27 @@ export const sendApprovalPush = async (
   try {
     const provider = getProvider(cfg);
     const result = await provider.send(note, payload.pushToken);
+    const tokenPreview = payload.pushToken.slice(0, 8) + "…" + payload.pushToken.slice(-8);
     if (result.failed.length > 0) {
-      console.warn("[apns] send failed", JSON.stringify(result.failed));
+      const failures = result.failed.map((f) => ({
+        device: tokenPreview,
+        status: f.status,
+        // node-apn surfaces Apple's reason string here when present
+        reason: (f.response as { reason?: string } | undefined)?.reason ?? null,
+        error: f.error ? String(f.error) : null,
+      }));
+      console.warn(
+        `[apns] send failed (bundle=${cfg.bundleId}, prod=${cfg.production}):`,
+        JSON.stringify(failures),
+      );
       return { delivered: false };
     }
+    console.log(
+      `[apns] sent OK (challenge=${payload.challengeId}, device=${tokenPreview})`,
+    );
     return { delivered: true };
   } catch (e) {
-    console.error("[apns] send error", e);
+    console.error("[apns] send error:", e);
     return { delivered: false };
   }
 };

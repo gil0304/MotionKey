@@ -2,14 +2,51 @@ import Foundation
 import UserNotifications
 import UIKit
 
+extension Notification.Name {
+    static let motionKeyPushTokenReceived = Notification.Name("motionKey.pushTokenReceived")
+    static let motionKeyPushTokenFailed   = Notification.Name("motionKey.pushTokenFailed")
+}
+
 @MainActor
 final class PushNotificationService: NSObject, ObservableObject {
     @Published var pushToken: String? = nil
     @Published var authorized: Bool = false
+    @Published var lastError: String? = nil
+
+    private var tokenObserver: NSObjectProtocol?
+    private var failObserver: NSObjectProtocol?
 
     override init() {
         super.init()
         UNUserNotificationCenter.current().delegate = self
+
+        // Bridge from AppDelegate (UIKit lifecycle) → SwiftUI @Published state.
+        tokenObserver = NotificationCenter.default.addObserver(
+            forName: .motionKeyPushTokenReceived,
+            object: nil,
+            queue: .main,
+        ) { [weak self] note in
+            guard let data = note.object as? Data else { return }
+            Task { @MainActor [weak self] in
+                self?.didRegister(deviceToken: data)
+            }
+        }
+        failObserver = NotificationCenter.default.addObserver(
+            forName: .motionKeyPushTokenFailed,
+            object: nil,
+            queue: .main,
+        ) { [weak self] note in
+            let msg = (note.object as? Error)?.localizedDescription ?? "unknown"
+            Task { @MainActor [weak self] in
+                self?.lastError = msg
+                print("[push] register failed: \(msg)")
+            }
+        }
+    }
+
+    deinit {
+        if let tokenObserver { NotificationCenter.default.removeObserver(tokenObserver) }
+        if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
     }
 
     func requestAuthorization() async {
@@ -22,25 +59,40 @@ final class PushNotificationService: NSObject, ObservableObject {
             }
         } catch {
             self.authorized = false
+            self.lastError = error.localizedDescription
         }
     }
 
     func didRegister(deviceToken: Data) {
-        self.pushToken = deviceToken.map { String(format: "%02x", $0) }.joined()
+        let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
+        self.pushToken = hex
+        self.lastError = nil
+        print("[push] token received: \(hex.prefix(16))…")
+        // Post a second notification so any subscriber (e.g. AccountStore-aware
+        // service) can sync the token to every enrolled RP.
+        NotificationCenter.default.post(
+            name: .motionKeyPushTokenReady,
+            object: hex,
+        )
     }
+}
+
+extension Notification.Name {
+    /// Fires once a fully-decoded push token (hex string) is available.
+    static let motionKeyPushTokenReady = Notification.Name("motionKey.pushTokenReady")
 }
 
 extension PushNotificationService: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
+        willPresent notification: UNNotification,
     ) async -> UNNotificationPresentationOptions {
         [.banner, .sound]
     }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
+        didReceive response: UNNotificationResponse,
     ) async {
         // TODO: extract challengeId from response.notification.request.content.userInfo
         // and route to ApprovalRequestView.

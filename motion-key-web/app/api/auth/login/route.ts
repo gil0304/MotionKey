@@ -52,18 +52,23 @@ export async function POST(req: Request) {
   const userAgent = req.headers.get("user-agent") ?? undefined;
   const challenge = await createChallenge({ userId: user.id, ipAddress, userAgent });
 
+  const accountsWithToken = user.motionKeyAccounts.filter((a) => a.pushToken);
+  if (accountsWithToken.length === 0) {
+    console.warn(
+      `[login] no enrolled devices have a push token (user=${user.email}). ` +
+        `Phone will only see this challenge via /api/mobile/challenges/pending polling.`,
+    );
+  }
   await Promise.all(
-    user.motionKeyAccounts
-      .filter((a) => a.pushToken)
-      .map((a) =>
-        sendApprovalPush({
-          pushToken: a.pushToken!,
-          challengeId: challenge.id,
-          serviceName: req.headers.get("host") ?? "motion-key",
-          browser: parseBrowser(userAgent),
-          os: parseOS(userAgent),
-        }),
-      ),
+    accountsWithToken.map((a) =>
+      sendApprovalPush({
+        pushToken: a.pushToken!,
+        challengeId: challenge.id,
+        serviceName: req.headers.get("host") ?? "motion-key",
+        browser: parseBrowser(userAgent),
+        os: parseOS(userAgent),
+      }),
+    ),
   );
   await publish({ type: "login:pending", challengeId: challenge.id });
 

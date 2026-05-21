@@ -10,10 +10,20 @@ enum Constants {
     static let urlScheme = "motionkey"
 
     enum Motion {
+        /// How much rotation (in either direction) is required to count as success.
         static let minRotationDegrees: Double = 60
-        static let minDurationMs: Int = 300
-        static let maxDurationMs: Int = 2000
+        /// Below this, treat the motion as an accidental flick.
+        static let minDurationMs: Int = 250
+        /// Generous upper bound so a slow, deliberate turn still passes.
+        static let maxDurationMs: Int = 8000
+        /// Which Euler axis to track.
+        /// - `.roll`  → tilting the phone like a steering wheel ("vertical" turn)
+        /// - `.pitch` → tipping the top edge forward / back
+        /// - `.yaw`   → twisting around the screen-perpendicular axis (the old behavior)
+        static let axis: MotionAxis = .roll
     }
+
+    enum MotionAxis { case roll, pitch, yaw }
 
     enum Keychain {
         static let service = "com.gil.MotionKeyApp"

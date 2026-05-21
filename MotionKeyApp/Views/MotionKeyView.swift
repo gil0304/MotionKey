@@ -16,8 +16,9 @@ struct MotionKeyView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Text("iPhone を鍵のように右へ回してください")
+            Text("iPhone を縦に持ったまま、ステアリングのように 90° 傾けてください")
                 .font(.headline)
+                .multilineTextAlignment(.center)
 
             ZStack {
                 Circle()
@@ -34,7 +35,7 @@ struct MotionKeyView: View {
 
             ProgressView(value: motion.progress)
                 .progressViewStyle(.linear)
-            Text("進行度: \(Int(motion.progress * 100))%")
+            Text("進行度: \(Int(motion.progress * 100))%  ·  \(Int(motion.rotationDegrees))°")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
@@ -53,7 +54,11 @@ struct MotionKeyView: View {
 
     private func handle(_ result: MotionResultDTO) async {
         guard result.success else {
-            onFinish(.error("もう一度ゆっくり回してください"))
+            // Detail the actual reached angle so the user can see if they were
+            // close or way off.
+            let reached = Int(result.rotationAmount)
+            let target = Int(Constants.Motion.minRotationDegrees)
+            onFinish(.error("\(reached)°/\(target)° — もう一度試してください"))
             return
         }
         sending = true

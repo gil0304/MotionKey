@@ -95,6 +95,17 @@ final class APIClient {
         let _: EmptyResponse = try await send(req)
     }
 
+    /// Late-binding push token update — used when APNs hands us a token
+    /// after the enrollment that needs it has already completed.
+    func updatePushToken(_ token: String, for account: Account) async throws {
+        var req = URLRequest(url: account.serviceBaseURL.appendingPathComponent("/api/mobile/accounts/push-token"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(account.id, forHTTPHeaderField: "x-account-id")
+        req.httpBody = try encoder.encode(["pushToken": token])
+        let _: EmptyResponse = try await send(req)
+    }
+
     // MARK: - Internals
 
     private func send<T: Decodable>(_ req: URLRequest) async throws -> T {

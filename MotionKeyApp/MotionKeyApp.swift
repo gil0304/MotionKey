@@ -2,9 +2,14 @@ import SwiftUI
 
 @main
 struct MotionKeyApp: App {
+    // Mounts the UIKit AppDelegate so we get APNs token callbacks; the
+    // delegate forwards them through NotificationCenter to PushNotificationService.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+
     @StateObject private var lock = AppLockService()
     @StateObject private var store = AccountStore()
     @StateObject private var push = PushNotificationService()
+    @StateObject private var pushSync = PushTokenSyncService()
     @State private var pendingEnrollment: EnrollmentURL? = nil
 
     @Environment(\.scenePhase) private var scenePhase
@@ -16,6 +21,7 @@ struct MotionKeyApp: App {
                 .environmentObject(store)
                 .environmentObject(push)
                 .task {
+                    pushSync.attach(store: store)
                     await push.requestAuthorization()
                     if !lock.isUnlocked {
                         await lock.authenticate()
