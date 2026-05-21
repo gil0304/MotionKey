@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { hashPassword, issueSession } from "@/lib/auth";
+import { hashPassword } from "@/lib/auth";
+import { setSessionCookie } from "@/lib/session";
 import type { SignupRequest, SignupResponse } from "@/types/auth";
 
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 const MIN_PASSWORD_LENGTH = 8;
-// Intentionally permissive — basic shape check, not a deliverability check.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(req: Request) {
@@ -36,11 +36,7 @@ export async function POST(req: Request) {
   try {
     user = await prisma.user.create({ data: { email, passwordHash } });
   } catch (e) {
-    if (
-      e instanceof Prisma.PrismaClientKnownRequestError &&
-      e.code === "P2002"
-    ) {
-      // Unique constraint on email.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return NextResponse.json(
         { error: "email already registered" },
         { status: 409 },
@@ -49,14 +45,13 @@ export async function POST(req: Request) {
     throw e;
   }
 
-  const token = await issueSession(user.id, user.email, SESSION_TTL_SECONDS);
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
-
-  const res: SignupResponse = {
+  const resBody: SignupResponse = {
     userId: user.id,
     email: user.email,
-    token,
     expiresAt,
   };
-  return NextResponse.json(res, { status: 201 });
+  const res = NextResponse.json(resBody, { status: 201 });
+  await setSessionCookie(res, user.id, user.email);
+  return res;
 }

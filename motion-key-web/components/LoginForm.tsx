@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { LoginStartResponse } from "@/types/auth";
+import type { LoginResponse } from "@/types/auth";
 
 export function LoginForm() {
   const router = useRouter();
@@ -16,7 +16,7 @@ export function LoginForm() {
     setError(null);
     setSubmitting(true);
     try {
-      const res = await fetch("/api/auth/login/start", {
+      const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, password }),
@@ -25,8 +25,14 @@ export function LoginForm() {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error ?? "ログインに失敗しました");
       }
-      const json: LoginStartResponse = await res.json();
-      router.push(`/waiting?cid=${encodeURIComponent(json.challengeId)}`);
+      const json: LoginResponse = await res.json();
+      if (json.mode === "2fa_required") {
+        router.push(`/waiting?cid=${encodeURIComponent(json.challengeId)}`);
+      } else {
+        // logged_in — cookie is set; go straight to dashboard.
+        router.push("/dashboard");
+        router.refresh();
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "不明なエラー");
     } finally {

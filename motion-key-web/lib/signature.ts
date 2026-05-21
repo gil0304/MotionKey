@@ -17,9 +17,11 @@ const rawEd25519ToPublicKey = (rawBase64: string) => {
 
 export const canonicalize = (payload: SignedPayload): Buffer => {
   // Stable, key-sorted JSON so iPhone and server agree byte-for-byte.
+  // Keys MUST stay in this alphabetical order — matches Swift's
+  // JSONEncoder(.sortedKeys) output on the iPhone side.
   const ordered = {
+    accountId: payload.accountId,
     challengeId: payload.challengeId,
-    deviceId: payload.deviceId,
     motionPattern: payload.motionPattern,
     nonce: payload.nonce,
     timestamp: payload.timestamp,

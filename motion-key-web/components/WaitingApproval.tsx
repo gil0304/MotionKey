@@ -59,7 +59,22 @@ export function WaitingApproval() {
           case "login:approved":
             setState("approved");
             setProgress(100);
-            setTimeout(() => router.push("/dashboard"), 800);
+            // Claim the session cookie before navigating.
+            (async () => {
+              try {
+                await fetch("/api/auth/login/complete", {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({ challengeId }),
+                });
+              } catch {
+                // even if claim fails, /dashboard will redirect to /login
+              }
+              setTimeout(() => {
+                router.push("/dashboard");
+                router.refresh();
+              }, 600);
+            })();
             break;
           case "login:rejected":
             setState("rejected");

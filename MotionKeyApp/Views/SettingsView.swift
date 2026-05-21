@@ -1,13 +1,14 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @EnvironmentObject var auth: AuthService
+    @EnvironmentObject var lock: AppLockService
     @EnvironmentObject var push: PushNotificationService
+    @EnvironmentObject var store: AccountStore
 
     var body: some View {
         Form {
-            Section("アカウント") {
-                Text(auth.email.isEmpty ? "未設定" : auth.email)
+            Section("登録済みアカウント") {
+                Text("\(store.accounts.count) 件")
             }
             Section("通知") {
                 Text(push.authorized ? "許可されています" : "未許可")
@@ -16,8 +17,8 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Button("ログアウト", role: .destructive) {
-                    try? auth.logOut()
+                Button("ロックする", role: .destructive) {
+                    lock.lock()
                 }
             }
         }

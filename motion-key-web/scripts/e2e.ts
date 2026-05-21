@@ -1,4 +1,4 @@
-// End-to-end smoke test for the whole flow without a real iPhone.
+// End-to-end smoke test for the Authenticator-style flow without a real iPhone.
 // Run with: `npx tsx scripts/e2e.ts`
 //
 // Requires:
@@ -8,24 +8,39 @@
 //   - A seeded user (user@example.com / password) — see prisma/seed.ts
 //
 // What it does:
-//   1. POST /api/auth/login                     → JWT
-//   2. Generate Ed25519 keypair
-//   3. POST /api/devices/register               → deviceId
-//   4. POST /api/auth/login/start               → challengeId
-//   5. open WebSocket on /?cid=<challengeId>
-//   6. GET  /api/mobile/challenges/pending      → nonce
-//   7. Sign canonical payload with private key
-//   8. POST /api/mobile/challenges/approve      → "approved"
-//   9. wait for "login:approved" on the WebSocket
-//  10. GET  /api/auth/login/status              → "approved"
+//   1. POST /api/auth/signup         → fresh user + Set-Cookie session
+//   2. POST /api/2fa/enroll/start    → enrollment token + QR URL
+//   3. Generate Ed25519 keypair
+//   4. POST /api/2fa/enroll/complete → accountId (consumes the token)
+//   5. POST /api/auth/login          → now mode=2fa_required + challengeId
+//   6. Open WebSocket on /?cid=<challengeId>
+//   7. GET  /api/mobile/challenges/pending → nonce
+//   8. Sign canonical payload
+//   9. POST /api/mobile/challenges/approve → "approved"
+//  10. Wait for login:approved on the WebSocket
+//  11. POST /api/auth/login/complete → claims session cookie
+//  12. GET  /api/auth/login/status   → "approved"
 
 import { generateKeyPairSync, sign as cryptoSign } from "node:crypto";
 import WebSocket from "ws";
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const WS_BASE = process.env.E2E_WS_URL ?? "ws://localhost:4001";
-const EMAIL = process.env.E2E_EMAIL ?? "user@example.com";
-const PASSWORD = process.env.E2E_PASSWORD ?? "password";
+// Fresh user each run so the test is hermetic and re-runnable without DB reset.
+const EMAIL = process.env.E2E_EMAIL ?? `e2e+${Date.now()}@example.com`;
+const PASSWORD = process.env.E2E_PASSWORD ?? "password-e2e";
+
+// Tiny cookie jar so the test can hold a session across requests.
+const cookies = new Map<string, string>();
+const cookieHeader = () =>
+  Array.from(cookies.entries()).map(([k, v]) => `${k}=${v}`).join("; ");
+const captureSetCookies = (res: Response) => {
+  for (const raw of res.headers.getSetCookie?.() ?? []) {
+    const [pair] = raw.split(";");
+    const eq = pair.indexOf("=");
+    if (eq > 0) cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
+  }
+};
 
 const json = async (res: Response) => {
   const text = await res.text();
@@ -37,6 +52,7 @@ const json = async (res: Response) => {
 };
 
 const must = async (res: Response, label: string) => {
+  captureSetCookies(res);
   const body = await json(res);
   if (!res.ok) {
     throw new Error(`${label}: HTTP ${res.status} — ${JSON.stringify(body)}`);
@@ -44,73 +60,96 @@ const must = async (res: Response, label: string) => {
   return body;
 };
 
+const authedFetch = (path: string, init: RequestInit = {}) =>
+  fetch(`${BASE}${path}`, {
+    ...init,
+    headers: {
+      ...(init.headers ?? {}),
+      cookie: cookieHeader(),
+    },
+  });
+
 const step = (n: number, label: string) =>
   console.log(`\n[${n}] ${label}`);
 
 const main = async () => {
-  // ---- 1. Login ----
-  step(1, "POST /api/auth/login");
-  const login = await must(
+  // ---- 1. Signup (fresh user) ----
+  step(1, `POST /api/auth/signup (${EMAIL})`);
+  const signup = await must(
+    await fetch(`${BASE}/api/auth/signup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
+    }),
+    "signup",
+  );
+  const userId: string = signup.userId;
+  console.log(`  userId: ${userId}`);
+  console.log(`  session cookie captured: ${cookies.has("motionkey_session")}`);
+
+  // ---- 2. Start enrollment ----
+  step(2, "POST /api/2fa/enroll/start");
+  const enroll = await must(
+    await authedFetch("/api/2fa/enroll/start", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sendEmail: false }),
+    }),
+    "enroll/start",
+  );
+  console.log(`  token: ${enroll.token.slice(0, 12)}...`);
+  console.log(`  url:   ${enroll.enrollmentURL}`);
+
+  // ---- 3. Generate Ed25519 keypair ----
+  step(3, "generate Ed25519 keypair");
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const pubDer = publicKey.export({ format: "der", type: "spki" }) as Buffer;
+  const rawPublic = pubDer.subarray(-32);
+  const publicKeyB64 = rawPublic.toString("base64");
+  console.log(`  publicKey (raw, base64): ${publicKeyB64}`);
+
+  // ---- 4. Complete enrollment ----
+  step(4, "POST /api/2fa/enroll/complete");
+  const complete = await must(
+    await fetch(`${BASE}/api/2fa/enroll/complete`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        token: enroll.token,
+        label: "E2E test iPhone",
+        publicKey: publicKeyB64,
+      }),
+    }),
+    "enroll/complete",
+  );
+  const accountId: string = complete.accountId;
+  console.log(`  accountId: ${accountId}`);
+
+  // ---- 5. Login again (now 2FA required) ----
+  // Clear cookies first so the second login doesn't piggyback on the existing session.
+  cookies.clear();
+  step(5, "POST /api/auth/login (expect mode=2fa_required now)");
+  const login2 = await must(
     await fetch(`${BASE}/api/auth/login`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
     }),
-    "login",
+    "login (after enroll)",
   );
-  console.log(`  userId: ${login.userId}`);
-  console.log(`  token:  ${login.token.slice(0, 24)}...`);
-  const token: string = login.token;
-  const userId: string = login.userId;
-
-  // ---- 2. Generate Ed25519 keypair ----
-  step(2, "generate Ed25519 keypair");
-  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  const pubDer = publicKey.export({ format: "der", type: "spki" }) as Buffer;
-  // Last 32 bytes of SPKI DER are the raw Ed25519 public key.
-  const rawPublic = pubDer.subarray(-32);
-  const publicKeyB64 = rawPublic.toString("base64");
-  console.log(`  publicKey (raw, base64): ${publicKeyB64}`);
-
-  // ---- 3. Register device ----
-  step(3, "POST /api/devices/register");
-  const reg = await must(
-    await fetch(`${BASE}/api/devices/register`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        deviceName: "E2E test iPhone",
-        deviceType: "ios",
-        publicKey: publicKeyB64,
-      }),
-    }),
-    "register",
-  );
-  const deviceId: string = reg.deviceId;
-  console.log(`  deviceId: ${deviceId}`);
-
-  // ---- 4. Start challenge ----
-  step(4, "POST /api/auth/login/start");
-  const start = await must(
-    await fetch(`${BASE}/api/auth/login/start`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
-    }),
-    "login/start",
-  );
-  const challengeId: string = start.challengeId;
+  if (login2.mode !== "2fa_required") {
+    throw new Error(`Expected mode=2fa_required but got mode=${login2.mode}`);
+  }
+  const challengeId: string = login2.challengeId;
   console.log(`  challengeId: ${challengeId}`);
+  console.log(
+    `  session cookie present?: ${cookies.has("motionkey_session")} (should be false until login/complete)`,
+  );
 
-  // ---- 5. Open WebSocket ----
-  step(5, `open WebSocket ${WS_BASE}/?cid=${challengeId}`);
+  // ---- 6. Open WebSocket ----
+  step(6, `open WebSocket ${WS_BASE}/?cid=${challengeId}`);
   const ws = new WebSocket(`${WS_BASE}/?cid=${encodeURIComponent(challengeId)}`);
   const received: { type: string }[] = [];
-  // Register the message listener BEFORE any event can arrive, otherwise
-  // EventEmitter drops messages that land before a listener is attached.
   ws.on("message", (data) => {
     try {
       received.push(JSON.parse(data.toString()));
@@ -124,11 +163,7 @@ const main = async () => {
       if (seen()) return resolve();
       const t = setTimeout(
         () =>
-          reject(
-            new Error(
-              `WS timeout waiting for ${type}; received=${JSON.stringify(received)}`,
-            ),
-          ),
+          reject(new Error(`WS timeout waiting for ${type}; received=${JSON.stringify(received)}`)),
         ms,
       );
       const onMsg = () => {
@@ -148,11 +183,11 @@ const main = async () => {
   });
   console.log("  WS connected");
 
-  // ---- 6. Fetch pending (mobile) ----
-  step(6, "GET /api/mobile/challenges/pending");
+  // ---- 7. Fetch pending (mobile) ----
+  step(7, "GET /api/mobile/challenges/pending");
   const pending = await must(
     await fetch(`${BASE}/api/mobile/challenges/pending`, {
-      headers: { "x-device-id": deviceId },
+      headers: { "x-account-id": accountId },
     }),
     "pending",
   );
@@ -162,34 +197,33 @@ const main = async () => {
   if (!found) throw new Error(`pending: challenge ${challengeId} not in list`);
   console.log(`  nonce: ${found.nonce}`);
 
-  // ---- 7. Sign canonical payload ----
-  step(7, "sign canonical payload");
+  // ---- 8. Sign canonical payload ----
+  step(8, "sign canonical payload");
   const timestamp = Date.now();
   // Keys MUST be alphabetical to match lib/signature.ts#canonicalize.
   const canonical = JSON.stringify({
+    accountId,
     challengeId,
-    deviceId,
     motionPattern: "turn-right",
     nonce: found.nonce,
     timestamp,
     userId,
   });
-  const signature = cryptoSign(null, Buffer.from(canonical, "utf8"), privateKey)
-    .toString("base64");
+  const signature = cryptoSign(null, Buffer.from(canonical, "utf8"), privateKey).toString("base64");
   console.log(`  signature: ${signature.slice(0, 24)}...`);
 
-  // ---- 8. Approve ----
-  step(8, "POST /api/mobile/challenges/approve");
+  // ---- 9. Approve ----
+  step(9, "POST /api/mobile/challenges/approve");
   const approve = await must(
     await fetch(`${BASE}/api/mobile/challenges/approve`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-device-id": deviceId,
+        "x-account-id": accountId,
       },
       body: JSON.stringify({
         challengeId,
-        deviceId,
+        accountId,
         timestamp,
         motionResult: {
           pattern: "turn-right",
@@ -204,20 +238,34 @@ const main = async () => {
   );
   console.log(`  status: ${approve.status}`);
 
-  // ---- 9. WS event ----
-  step(9, "wait for login:approved on WebSocket");
+  // ---- 10. WS event ----
+  step(10, "wait for login:approved on WebSocket");
   await waitFor("login:approved");
   console.log("  received login:approved");
   ws.close();
 
-  // ---- 10. Status check ----
-  step(10, "GET /api/auth/login/status");
+  // ---- 11. Claim session cookie ----
+  step(11, "POST /api/auth/login/complete (claim session cookie)");
+  const claimed = await must(
+    await fetch(`${BASE}/api/auth/login/complete`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ challengeId }),
+    }),
+    "login/complete",
+  );
+  console.log(`  session for: ${claimed.email}`);
+  if (!cookies.has("motionkey_session")) {
+    throw new Error("login/complete did not set the session cookie");
+  }
+
+  // ---- 12. Status check ----
+  step(12, "GET /api/auth/login/status");
   const status = await must(
     await fetch(`${BASE}/api/auth/login/status?challengeId=${challengeId}`),
     "status",
   );
   console.log(`  status: ${status.status}`);
-
   if (status.status !== "approved") {
     throw new Error(`expected approved, got ${status.status}`);
   }

@@ -2,24 +2,25 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import type { PendingChallengesResponse } from "@/types/challenge";
 
-// TODO: replace the x-device-id header with a signed mobile session.
+// TODO: replace the x-account-id header with a per-request signature so a
+// stolen account id alone can't list pending challenges or reject them.
 export async function GET(req: Request) {
-  const deviceId = req.headers.get("x-device-id");
-  if (!deviceId) {
-    return NextResponse.json({ error: "x-device-id header required" }, { status: 401 });
+  const accountId = req.headers.get("x-account-id");
+  if (!accountId) {
+    return NextResponse.json({ error: "x-account-id header required" }, { status: 401 });
   }
-  const device = await prisma.trustedDevice.findUnique({
-    where: { id: deviceId },
-    select: { userId: true, isActive: true, revokedAt: true },
+  const account = await prisma.motionKeyAccount.findUnique({
+    where: { id: accountId },
+    select: { userId: true, revokedAt: true },
   });
-  if (!device || !device.isActive || device.revokedAt) {
-    return NextResponse.json({ error: "device not found" }, { status: 404 });
+  if (!account || account.revokedAt) {
+    return NextResponse.json({ error: "account not found" }, { status: 404 });
   }
 
   const now = new Date();
   const challenges = await prisma.loginChallenge.findMany({
     where: {
-      userId: device.userId,
+      userId: account.userId,
       status: { in: ["pending", "opened"] },
       expiresAt: { gt: now },
     },

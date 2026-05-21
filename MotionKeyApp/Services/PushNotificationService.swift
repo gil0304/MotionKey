@@ -18,7 +18,7 @@ final class PushNotificationService: NSObject, ObservableObject {
                 .requestAuthorization(options: [.alert, .sound, .badge])
             self.authorized = granted
             if granted {
-                await UIApplication.shared.registerForRemoteNotifications()
+                UIApplication.shared.registerForRemoteNotifications()
             }
         } catch {
             self.authorized = false

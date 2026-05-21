@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "invalid json" }, { status: 400 });
   }
-  if (!body.challengeId || !body.deviceId) {
+  if (!body.challengeId || !body.accountId) {
     return NextResponse.json({ error: "missing fields" }, { status: 400 });
   }
 
@@ -19,11 +19,11 @@ export async function POST(req: Request) {
   if (!challenge) {
     return NextResponse.json({ error: "challenge not active" }, { status: 410 });
   }
-  const device = await prisma.trustedDevice.findUnique({
-    where: { id: body.deviceId },
+  const account = await prisma.motionKeyAccount.findUnique({
+    where: { id: body.accountId },
   });
-  if (!device || device.userId !== challenge.userId) {
-    return NextResponse.json({ error: "device not allowed" }, { status: 403 });
+  if (!account || account.userId !== challenge.userId) {
+    return NextResponse.json({ error: "account not allowed" }, { status: 403 });
   }
 
   await markRejected(challenge.id);

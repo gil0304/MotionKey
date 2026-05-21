@@ -26,9 +26,10 @@ export function SignupForm() {
         throw new Error(body.error ?? "登録に失敗しました");
       }
       const _json: SignupResponse = await res.json();
-      // For now we land on /login so the user can try Motion Key with the
-      // same credentials. (A logged-in landing page would replace this.)
-      router.push("/login");
+      // Cookie is now set — go straight to 2FA enrollment so the user can
+      // pair their iPhone before anyone else logs in as them.
+      router.push("/settings/2fa");
+      router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "不明なエラー");
     } finally {

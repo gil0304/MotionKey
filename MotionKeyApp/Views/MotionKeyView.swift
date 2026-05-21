@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MotionKeyView: View {
+    let account: Account
     let challenge: PendingChallenge
     let onFinish: (Outcome) -> Void
 
@@ -38,7 +39,7 @@ struct MotionKeyView: View {
                 .foregroundStyle(.secondary)
 
             if sending {
-                ProgressView("送信中...")
+                ProgressView("送信中…")
             }
         }
         .padding()
@@ -58,36 +59,30 @@ struct MotionKeyView: View {
         sending = true
         defer { sending = false }
 
-        guard let deviceId = APIClient.shared.deviceId,
-              let userId = try? KeychainService.string(for: Constants.Keychain.userIdKey)
-        else {
-            onFinish(.error("端末が登録されていません"))
-            return
-        }
-
         do {
             let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
             let payload = SignedPayload(
+                accountId: account.id,
                 challengeId: challenge.challengeId,
-                deviceId: deviceId,
                 motionPattern: result.pattern,
                 nonce: challenge.nonce,
                 timestamp: timestamp,
-                userId: userId
+                userId: account.userId,
             )
-            let signature = try CryptoService.sign(payload)
+            let signature = try CryptoService.sign(payload, accountId: account.id)
             _ = try await APIClient.shared.approve(
                 ApproveRequest(
                     challengeId: challenge.challengeId,
-                    deviceId: deviceId,
+                    accountId: account.id,
                     timestamp: timestamp,
                     motionResult: result,
-                    signature: signature
-                )
+                    signature: signature,
+                ),
+                for: account,
             )
             onFinish(.approved)
         } catch {
-            onFinish(.error(String(describing: error)))
+            onFinish(.error(error.localizedDescription))
         }
     }
 }

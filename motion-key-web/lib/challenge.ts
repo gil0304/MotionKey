@@ -40,13 +40,13 @@ export const markOpened = (challengeId: string) =>
     data: { status: "opened" },
   });
 
-export const markApproved = (challengeId: string, deviceId: string) =>
+export const markApproved = (challengeId: string, accountId: string) =>
   prisma.loginChallenge.update({
     where: { id: challengeId },
     data: {
       status: "approved",
       approvedAt: new Date(),
-      approvedDeviceId: deviceId,
+      approvedAccountId: accountId,
     },
   });
 

@@ -1,6 +1,6 @@
 name: MotionKeyApp
 options:
-  bundleIdPrefix: com.example
+  bundleIdPrefix: com.gil
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
@@ -19,7 +19,7 @@ targets:
       - path: MotionKeyApp
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.MotionKeyApp
+        PRODUCT_BUNDLE_IDENTIFIER: com.gil.MotionKeyApp
         PRODUCT_NAME: MotionKeyApp
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
@@ -27,7 +27,7 @@ targets:
         INFOPLIST_FILE: MotionKeyApp/Info.plist
         # Leave team empty — simulator builds without signing. Set this
         # to your Apple Developer Team ID when building for a device.
-        DEVELOPMENT_TEAM: ""
+        DEVELOPMENT_TEAM: "TJNUGC69RA"
         CODE_SIGN_STYLE: Automatic
         SWIFT_EMIT_LOC_STRINGS: YES
         ENABLE_PREVIEWS: YES
@@ -38,4 +38,4 @@ targets:
         # team + Push capability provisioning to actually deliver pushes.
         aps-environment: development
         keychain-access-groups:
-          - $(AppIdentifierPrefix)com.example.MotionKeyApp
+          - $(AppIdentifierPrefix)com.gil.MotionKeyApp

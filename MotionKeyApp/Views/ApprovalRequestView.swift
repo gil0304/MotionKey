@@ -1,9 +1,13 @@
 import SwiftUI
 
 struct ApprovalRequestView: View {
+    let account: Account
     let challenge: PendingChallenge
 
-    @EnvironmentObject var auth: AuthService
+    @EnvironmentObject var lock: AppLockService
+    @EnvironmentObject var store: AccountStore
+    @Environment(\.dismiss) private var dismiss
+
     @State private var stage: Stage = .review
     @State private var error: String?
 
@@ -20,12 +24,15 @@ struct ApprovalRequestView: View {
             case .review:
                 reviewView
             case .motion:
-                MotionKeyView(challenge: challenge) { result in
-                    switch result {
-                    case .approved: stage = .approved
-                    case .rejected: stage = .rejected
-                    case .error(let message):
-                        error = message
+                MotionKeyView(account: account, challenge: challenge) { outcome in
+                    switch outcome {
+                    case .approved:
+                        store.markUsed(account.id)
+                        stage = .approved
+                    case .rejected:
+                        stage = .rejected
+                    case .error(let m):
+                        error = m
                         stage = .rejected
                     }
                 }
@@ -34,22 +41,28 @@ struct ApprovalRequestView: View {
                     .resizable().scaledToFit().frame(width: 80, height: 80)
                     .foregroundStyle(.green)
                 Text("ログインを承認しました").font(.title3).bold()
+                Button("閉じる") { dismiss() }
+                    .padding(.top, 8)
             case .rejected:
                 Image(systemName: "xmark.octagon.fill")
                     .resizable().scaledToFit().frame(width: 80, height: 80)
                     .foregroundStyle(.red)
                 Text(error ?? "ログインを拒否しました").font(.title3)
+                Button("閉じる") { dismiss() }
+                    .padding(.top, 8)
             }
             Spacer()
         }
         .padding()
         .navigationTitle("ログイン承認")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var reviewView: some View {
         VStack(alignment: .leading, spacing: 16) {
             label("サービス", challenge.serviceName)
-            label("ログイン端末", "\(challenge.browser) on \(challenge.os)")
+            label("アカウント", account.userEmail)
+            label("ログイン元", "\(challenge.browser) on \(challenge.os)")
             label("時刻", DateFormatter.short.string(from: challenge.createdAt))
 
             Spacer().frame(height: 16)
@@ -83,7 +96,7 @@ struct ApprovalRequestView: View {
 
     private func requireBio() async {
         do {
-            try await auth.requireBiometrics(reason: "ログイン承認のために本人確認を行います")
+            try await lock.requireBiometrics(reason: "ログイン承認のために本人確認します")
             stage = .motion
         } catch {
             self.error = "本人確認に失敗しました"
@@ -91,17 +104,14 @@ struct ApprovalRequestView: View {
     }
 
     private func reject() async {
-        guard let deviceId = APIClient.shared.deviceId else {
-            self.error = "端末が登録されていません"
-            return
-        }
         do {
             try await APIClient.shared.reject(
-                RejectRequest(challengeId: challenge.challengeId, deviceId: deviceId)
+                RejectRequest(challengeId: challenge.challengeId, accountId: account.id),
+                for: account,
             )
             stage = .rejected
         } catch {
-            self.error = String(describing: error)
+            self.error = error.localizedDescription
         }
     }
 }

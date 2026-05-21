@@ -9,11 +9,9 @@ import type {
   SignedPayload,
 } from "@/types/challenge";
 
-// Reject motions that look like a swing rather than a deliberate turn.
 const MIN_ROTATION = 60;
 const MIN_DURATION_MS = 300;
 const MAX_DURATION_MS = 2000;
-// Tolerate clock skew between iPhone and server.
 const MAX_TIMESTAMP_SKEW_MS = 60_000;
 
 export async function POST(req: Request) {
@@ -26,7 +24,7 @@ export async function POST(req: Request) {
 
   if (
     !body.challengeId ||
-    !body.deviceId ||
+    !body.accountId ||
     !body.signature ||
     !body.motionResult ||
     !Number.isFinite(body.timestamp)
@@ -40,7 +38,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "timestamp skew too large" }, { status: 401 });
   }
 
-  // Motion gating.
   const m = body.motionResult;
   if (
     m.pattern !== "turn-right" ||
@@ -57,30 +54,30 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "challenge not active" }, { status: 410 });
   }
 
-  const device = await prisma.trustedDevice.findUnique({
-    where: { id: body.deviceId },
+  const account = await prisma.motionKeyAccount.findUnique({
+    where: { id: body.accountId },
   });
-  if (!device || device.userId !== challenge.userId || !device.isActive || device.revokedAt) {
-    return NextResponse.json({ error: "device not allowed" }, { status: 403 });
+  if (!account || account.userId !== challenge.userId || account.revokedAt) {
+    return NextResponse.json({ error: "account not allowed" }, { status: 403 });
   }
 
   const payload: SignedPayload = {
+    accountId: account.id,
     challengeId: challenge.id,
-    nonce: challenge.nonce,
-    userId: challenge.userId,
-    deviceId: device.id,
-    timestamp: body.timestamp,
     motionPattern: m.pattern,
+    nonce: challenge.nonce,
+    timestamp: body.timestamp,
+    userId: challenge.userId,
   };
 
-  const ok = verifySignature(payload, body.signature, device.publicKey);
+  const ok = verifySignature(payload, body.signature, account.publicKey);
   if (!ok) {
     return NextResponse.json({ error: "signature invalid" }, { status: 401 });
   }
 
-  await markApproved(challenge.id, device.id);
-  await prisma.trustedDevice.update({
-    where: { id: device.id },
+  await markApproved(challenge.id, account.id);
+  await prisma.motionKeyAccount.update({
+    where: { id: account.id },
     data: { lastUsedAt: new Date() },
   });
 

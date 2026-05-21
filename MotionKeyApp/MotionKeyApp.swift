@@ -2,29 +2,52 @@ import SwiftUI
 
 @main
 struct MotionKeyApp: App {
-    @StateObject private var auth = AuthService()
+    @StateObject private var lock = AppLockService()
+    @StateObject private var store = AccountStore()
     @StateObject private var push = PushNotificationService()
+    @State private var pendingEnrollment: EnrollmentURL? = nil
+
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(auth)
+            RootView(pendingEnrollment: $pendingEnrollment)
+                .environmentObject(lock)
+                .environmentObject(store)
                 .environmentObject(push)
                 .task {
                     await push.requestAuthorization()
+                    if !lock.isUnlocked {
+                        await lock.authenticate()
+                    }
+                }
+                .onChange(of: scenePhase) { phase in
+                    if phase == .background {
+                        lock.lock()
+                    } else if phase == .active && !lock.isUnlocked {
+                        Task { await lock.authenticate() }
+                    }
+                }
+                .onOpenURL { url in
+                    if let parsed = EnrollmentURL(url: url) {
+                        pendingEnrollment = parsed
+                    }
                 }
         }
     }
 }
 
 struct RootView: View {
-    @EnvironmentObject var auth: AuthService
+    @EnvironmentObject var lock: AppLockService
+    @Binding var pendingEnrollment: EnrollmentURL?
 
     var body: some View {
-        if auth.isLoggedIn {
-            HomeView()
-        } else {
-            LoginView()
+        Group {
+            if lock.isUnlocked {
+                AccountsListView(pendingEnrollment: $pendingEnrollment)
+            } else {
+                AppLockView()
+            }
         }
     }
 }

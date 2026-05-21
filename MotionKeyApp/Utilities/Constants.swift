@@ -1,22 +1,31 @@
 import Foundation
 
 enum Constants {
-    // Adjust to your local dev IP when testing on a real iPhone.
-    // The simulator can use http://localhost:3000 but a physical device cannot.
-    static let apiBaseURL = URL(string: "http://localhost:3000")!
+    /// Default API base used during enrollment when the user pastes only a
+    /// token. Real enrollments always come with their own `base` parameter
+    /// in the motionkey:// URL.
+    static let defaultAPIBaseURL = URL(string: "http://localhost:3000")!
+
+    /// URL scheme registered in project.yml — also embedded in QR codes.
+    static let urlScheme = "motionkey"
 
     enum Motion {
-        // Mirror lib/types & server constants.
         static let minRotationDegrees: Double = 60
         static let minDurationMs: Int = 300
         static let maxDurationMs: Int = 2000
     }
 
     enum Keychain {
-        static let service = "com.example.MotionKeyApp"
-        static let signingKeyTag = "com.example.MotionKeyApp.signingKey"
-        static let deviceIdKey = "deviceId"
-        static let userIdKey = "userId"
-        static let sessionTokenKey = "sessionToken"
+        static let service = "com.gil.MotionKeyApp"
+        /// Per-account signing keys are stored with a tag like
+        /// "signingKey.<accountId>" so each enrollment has its own Ed25519 keypair.
+        static func signingKeyTag(accountId: String) -> String {
+            "signingKey.\(accountId)"
+        }
+    }
+
+    enum UserDefaultsKeys {
+        /// JSON-encoded array of Account values.
+        static let accounts = "motionkey.accounts.v1"
     }
 }

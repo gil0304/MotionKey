@@ -32,7 +32,7 @@ export type PendingChallengesResponse = {
 
 export type ApproveRequest = {
   challengeId: string;
-  deviceId: string;
+  accountId: string;
   timestamp: number; // ms epoch, the same value the iPhone signed with
   motionResult: MotionResult;
   signature: string; // base64
@@ -44,18 +44,23 @@ export type ApproveResponse = {
 
 export type RejectRequest = {
   challengeId: string;
-  deviceId: string;
+  accountId: string;
 };
 
 export type RejectResponse = {
   status: "rejected";
 };
 
+/**
+ * The payload the iPhone canonicalizes (JSON with sorted keys) and signs with
+ * its per-account Ed25519 private key. The server reconstructs the same
+ * payload and verifies against the account's public key.
+ */
 export type SignedPayload = {
+  accountId: string;
   challengeId: string;
-  nonce: string;
-  userId: string;
-  deviceId: string;
-  timestamp: number;
   motionPattern: MotionPattern;
+  nonce: string;
+  timestamp: number;
+  userId: string;
 };

@@ -18,7 +18,7 @@ struct PendingChallengesResponse: Decodable {
 
 struct ApproveRequest: Encodable {
     let challengeId: String
-    let deviceId: String
+    let accountId: String
     let timestamp: Int64 // ms epoch, must match what was signed
     let motionResult: MotionResultDTO
     let signature: String // base64
@@ -30,15 +30,15 @@ struct ApproveResponse: Decodable {
 
 struct RejectRequest: Encodable {
     let challengeId: String
-    let deviceId: String
+    let accountId: String
 }
 
-/// The exact payload the server will canonicalize and verify.
-/// Field order matters here ONLY for documentation — JSONEncoder
-/// with `.sortedKeys` produces the canonical (alphabetical) bytes.
+/// Canonicalized + signed on the iPhone, reconstructed + verified on the server.
+/// Field order here is documentary only — JSONEncoder(.sortedKeys) writes the
+/// alphabetical bytes that both sides agree on.
 struct SignedPayload: Encodable {
+    let accountId: String
     let challengeId: String
-    let deviceId: String
     let motionPattern: String
     let nonce: String
     let timestamp: Int64
