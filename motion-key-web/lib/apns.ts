@@ -17,6 +17,9 @@ import * as apn from "apn";
 
 export type PushApprovalPayload = {
   pushToken: string;
+  /** The MotionKeyAccount we're pushing to. iOS uses this to route the tap
+   * to the right enrolled account when there are multiple. */
+  accountId: string;
   challengeId: string;
   serviceName: string;
   browser: string;
@@ -78,6 +81,7 @@ export const sendApprovalPush = async (
   note.sound = "default";
   // The iOS app reads this dict on receipt to route to the right challenge.
   note.payload = {
+    accountId: payload.accountId,
     challengeId: payload.challengeId,
     serviceName: payload.serviceName,
     browser: payload.browser,

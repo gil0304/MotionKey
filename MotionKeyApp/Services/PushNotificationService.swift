@@ -7,11 +7,22 @@ extension Notification.Name {
     static let motionKeyPushTokenFailed   = Notification.Name("motionKey.pushTokenFailed")
 }
 
+/// A push notification the user tapped that we still need to route to its
+/// ApprovalRequestView. Set from the UNUserNotificationCenter delegate.
+struct PushApprovalRef: Identifiable, Equatable {
+    let accountId: String
+    let challengeId: String
+    var id: String { challengeId }
+}
+
 @MainActor
 final class PushNotificationService: NSObject, ObservableObject {
     @Published var pushToken: String? = nil
     @Published var authorized: Bool = false
     @Published var lastError: String? = nil
+    /// Set when the user taps a push notification. Cleared after the
+    /// approval flow finishes (or the user dismisses).
+    @Published var pendingApproval: PushApprovalRef? = nil
 
     private var tokenObserver: NSObjectProtocol?
     private var failObserver: NSObjectProtocol?
@@ -94,7 +105,18 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
     ) async {
-        // TODO: extract challengeId from response.notification.request.content.userInfo
-        // and route to ApprovalRequestView.
+        let userInfo = response.notification.request.content.userInfo
+        guard let accountId = userInfo["accountId"] as? String,
+              let challengeId = userInfo["challengeId"] as? String
+        else {
+            print("[push] notification tap missing accountId/challengeId; userInfo=\(userInfo)")
+            return
+        }
+        await MainActor.run {
+            self.pendingApproval = PushApprovalRef(
+                accountId: accountId,
+                challengeId: challengeId,
+            )
+        }
     }
 }

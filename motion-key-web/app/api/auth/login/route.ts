@@ -63,6 +63,7 @@ export async function POST(req: Request) {
     accountsWithToken.map((a) =>
       sendApprovalPush({
         pushToken: a.pushToken!,
+        accountId: a.id,
         challengeId: challenge.id,
         serviceName: req.headers.get("host") ?? "motion-key",
         browser: parseBrowser(userAgent),

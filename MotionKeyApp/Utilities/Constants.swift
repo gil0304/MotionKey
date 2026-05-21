@@ -12,10 +12,13 @@ enum Constants {
     enum Motion {
         /// How much rotation (in either direction) is required to count as success.
         static let minRotationDegrees: Double = 60
-        /// Below this, treat the motion as an accidental flick.
-        static let minDurationMs: Int = 250
-        /// Generous upper bound so a slow, deliberate turn still passes.
-        static let maxDurationMs: Int = 8000
+        /// **Time to first reach the target**. Below this we treat the motion
+        /// as a flick (accidental swing or shake) and reject it. This is the
+        /// key gate against "rotate super fast → succeed" behavior.
+        static let minRotationTimeMs: Int = 500
+        /// Hard ceiling — the user has this long to make the motion before
+        /// the attempt is abandoned.
+        static let maxDurationMs: Int = 6000
         /// Which Euler axis to track.
         /// - `.roll`  → tilting the phone like a steering wheel ("vertical" turn)
         /// - `.pitch` → tipping the top edge forward / back

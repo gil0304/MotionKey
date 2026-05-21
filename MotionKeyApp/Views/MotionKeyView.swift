@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct MotionKeyView: View {
     let account: Account
@@ -13,6 +14,7 @@ struct MotionKeyView: View {
 
     @StateObject private var motion = MotionService()
     @State private var sending = false
+    @State private var unlocked = false
 
     var body: some View {
         VStack(spacing: 24) {
@@ -20,27 +22,19 @@ struct MotionKeyView: View {
                 .font(.headline)
                 .multilineTextAlignment(.center)
 
-            ZStack {
-                Circle()
-                    .stroke(Color.secondary.opacity(0.3), lineWidth: 2)
-                    .frame(width: 200, height: 200)
-                Image(systemName: "key.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 80, height: 80)
-                    .foregroundStyle(.yellow)
-                    .rotationEffect(.degrees(min(90, motion.progress * 90)))
-                    .animation(.easeOut(duration: 0.1), value: motion.progress)
-            }
+            KeyTurnView(progress: motion.progress, unlocked: unlocked)
+                .frame(width: 240, height: 240)
 
             ProgressView(value: motion.progress)
                 .progressViewStyle(.linear)
-            Text("進行度: \(Int(motion.progress * 100))%  ·  \(Int(motion.rotationDegrees))°")
-                .font(.footnote)
+                .tint(.yellow)
+            Text("\(Int(motion.rotationDegrees))° / \(Int(Constants.Motion.minRotationDegrees))°")
+                .font(.system(.footnote, design: .monospaced))
                 .foregroundStyle(.secondary)
 
             if sending {
                 ProgressView("送信中…")
+                    .controlSize(.small)
             }
         }
         .padding()
@@ -54,11 +48,17 @@ struct MotionKeyView: View {
 
     private func handle(_ result: MotionResultDTO) async {
         guard result.success else {
-            // Detail the actual reached angle so the user can see if they were
-            // close or way off.
             let reached = Int(result.rotationAmount)
             let target = Int(Constants.Motion.minRotationDegrees)
-            onFinish(.error("\(reached)°/\(target)° — もう一度試してください"))
+            let msg: String
+            if reached >= target
+               && result.durationMs < Constants.Motion.minRotationTimeMs
+            {
+                msg = "速すぎます（\(result.durationMs)ms）— もう少しゆっくり回してください"
+            } else {
+                msg = "\(reached)°/\(target)° — もう一度試してください"
+            }
+            onFinish(.error(msg))
             return
         }
         sending = true
@@ -85,6 +85,13 @@ struct MotionKeyView: View {
                 ),
                 for: account,
             )
+            // Show the unlock burst before handing back to the parent so the
+            // user gets the satisfying "click" before the sheet dismisses.
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) {
+                unlocked = true
+            }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            try? await Task.sleep(nanoseconds: 600_000_000)
             onFinish(.approved)
         } catch {
             onFinish(.error(error.localizedDescription))

@@ -45,12 +45,21 @@ struct MotionKeyApp: App {
 
 struct RootView: View {
     @EnvironmentObject var lock: AppLockService
+    @EnvironmentObject var push: PushNotificationService
     @Binding var pendingEnrollment: EnrollmentURL?
 
     var body: some View {
         Group {
             if lock.isUnlocked {
                 AccountsListView(pendingEnrollment: $pendingEnrollment)
+                    // Mount only on the unlocked branch — a push tap received
+                    // while locked sits in push.pendingApproval and is
+                    // presented automatically once the user unlocks.
+                    .fullScreenCover(item: $push.pendingApproval) { ref in
+                        PushApprovalContainer(ref: ref) {
+                            push.pendingApproval = nil
+                        }
+                    }
             } else {
                 AppLockView()
             }

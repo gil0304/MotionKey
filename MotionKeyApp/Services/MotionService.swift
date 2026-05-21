@@ -76,20 +76,33 @@ final class MotionService: ObservableObject {
 
         let elapsedMs = Int(Date().timeIntervalSince(startedAt ?? Date()) * 1000)
 
-        // Success: reached target AND past the flick threshold.
-        if magnitude >= target && elapsedMs >= Constants.Motion.minDurationMs {
-            finish(success: true)
+        // Reached the target — evaluate immediately. Time-to-target IS the
+        // success gate: too fast is rejected as a flick; in-window is success.
+        if magnitude >= target {
+            if elapsedMs < Constants.Motion.minRotationTimeMs {
+                finish(success: false, reason: .tooFast)
+            } else {
+                finish(success: true, reason: .reachedTarget)
+            }
             return
         }
 
-        // Hard timeout — give the user the benefit of the doubt if they were
-        // close (≥ 90% of target reached at any point during the attempt).
+        // Didn't reach target before the deadline.
         if elapsedMs > Constants.Motion.maxDurationMs {
-            finish(success: maxMagnitude >= target * 0.9)
+            finish(success: false, reason: .timedOut)
         }
     }
 
-    private func finish(success: Bool) {
+    enum FinishReason {
+        case reachedTarget
+        case tooFast
+        case timedOut
+    }
+
+    @Published private(set) var lastReason: FinishReason? = nil
+
+    private func finish(success: Bool, reason: FinishReason) {
+        lastReason = reason
         let elapsedMs = Int(Date().timeIntervalSince(startedAt ?? Date()) * 1000)
         let result = MotionResultDTO(
             pattern: "turn-right",

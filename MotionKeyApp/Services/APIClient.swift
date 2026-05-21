@@ -77,6 +77,15 @@ final class APIClient {
         return res.challenges
     }
 
+    func fetchChallenge(id: String, for account: Account) async throws -> PendingChallenge {
+        var req = URLRequest(
+            url: account.serviceBaseURL.appendingPathComponent("/api/mobile/challenges/\(id)"),
+        )
+        req.setValue(account.id, forHTTPHeaderField: "x-account-id")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        return try await send(req)
+    }
+
     func approve(_ payload: ApproveRequest, for account: Account) async throws -> ApproveResponse {
         var req = URLRequest(url: account.serviceBaseURL.appendingPathComponent("/api/mobile/challenges/approve"))
         req.httpMethod = "POST"
