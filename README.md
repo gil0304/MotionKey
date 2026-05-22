@@ -173,6 +173,86 @@ cd motion-key-web && PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION="yes" \
   npx prisma migrate reset --force
 ```
 
+## ライブラリ化に向けた設計
+
+最終的に他の Web サービスが `npm install` するだけで Motion Key を 2FA として組み込めるようにしたい。iOS アプリは Google Authenticator と同じく **1 つで複数 RP を扱える Authenticator** として独立配布する。
+
+### ホスト Web 側に渡す責任分担
+
+| 責任 | RP（ホストアプリ）| Motion Key ライブラリ |
+|---|---|---|
+| ユーザーモデル (id, email, password) | ✅ 持つ | ❌ 触らない |
+| セッション / 認証 cookie | ✅ 持つ | ❌ 触らない |
+| **2FA accounts / challenges / enrollment tokens** | ❌ | ✅ 自分の表で管理 |
+| QR / メール / Push | ❌ | ✅ |
+| iOS との API 契約 | ❌ | ✅ 全部 |
+
+ホストは **ユーザーが誰か** を知らせるだけ。残りは全部ライブラリが面倒を見る。
+
+### 公開する想定のパッケージ
+
+```
+@motion-key/core         types + canonicalize + Ed25519 verify (Node + Edge 動作)
+@motion-key/server       Next.js / Express ルートファクトリ + Prisma schema fragment
+                         + APNs ドライバ + Email ドライバ
+@motion-key/react        <EnrollmentPanel> / <WaitingApproval> / useMotionKeyAuth()
+```
+
+iOS アプリ (`MotionKeyApp/`) は別配布。Authenticator は 1 つで全 RP を相手にする。
+
+### 統合の見え方（目標）
+
+```ts
+// app/api/motion-key/[...path]/route.ts
+import { createMotionKeyHandlers } from "@motion-key/server";
+import { auth } from "@/lib/your-auth";        // ← ホスト側の既存セッション
+import { prisma } from "@/lib/db";
+
+const handlers = createMotionKeyHandlers({
+  prisma,                                      // ← ホストの Prisma
+  getCurrentUser: async (req) => auth(req),    // ← ホスト基準のユーザー解決
+  serviceName: process.env.APP_NAME,           // ← なければ auto-fetch
+  baseURL: process.env.APP_BASE_URL!,
+  apns: { keyId, teamId, bundleId, keyPath },
+  email: { provider: "resend", apiKey, from },
+});
+
+export const GET = handlers.GET;
+export const POST = handlers.POST;
+```
+
+```tsx
+// app/settings/2fa/page.tsx
+import { EnrollmentPanel } from "@motion-key/react";
+export default () => <EnrollmentPanel apiPath="/api/motion-key" />;
+```
+
+```tsx
+// app/login/page.tsx の中の 2FA 待ち
+import { WaitingApproval } from "@motion-key/react";
+<WaitingApproval challengeId={cid} onApproved={...} />
+```
+
+### 今のコードがすでに守っていること（移行が痛くない理由）
+
+- ✅ `lib/*` は Next.js への hard 依存ほぼなし（`next/server` の `NextResponse` を返すのは route 層だけ）
+- ✅ ユーザーモデルとの結合点は `User { id, email, motionKeyAccounts[] }` の最小スキーマ
+- ✅ サービス名は `getServiceName()` 1 箇所で解決済み → ホストの `APP_NAME` か `<title>` から自動取得（[lib/service-info.ts](motion-key-web/lib/service-info.ts)）
+- ✅ APNs / Email は env-key の有無で console fallback → ライブラリ初期化時のオプションに置き換えやすい
+- ✅ iOS 側は `Account.serviceBaseURL` を保持しているので、enrollment 完了時にホストごとの URL が刻まれる（multi-RP は完全動作する設計）
+
+### 残っている移行作業（順序付き）
+
+1. **Prisma スキーマを切り出し** — `motion_key_*` テーブルだけを別ファイル `prisma/motion-key.prisma` に分けて `prisma:merge` できる形にする
+2. **route ファクトリ化** — 今 `app/api/2fa/*` と `app/api/mobile/*` にある実装を `createMotionKeyHandlers(config)` に集約。`route.ts` は薄い委譲だけ
+3. **session 抽象化** — 今 `lib/session.ts` が cookie に直接触ってるのを `getCurrentUser(req)` interface に
+4. **APNs / Email をプラグイン化** — `interface PushProvider { send(...) }` / `interface EmailProvider { send(...) }` に
+5. **packages/ レイアウトへ分離** — pnpm workspaces で `@motion-key/{core,server,react}` に分割
+6. **デモアプリは `apps/demo/`** に移して example として残す
+7. **npm publish** — 各 package に README + 型定義 + CHANGELOG
+
+各ステップは独立で動かせる（ホストとの統合 API を変えずに進められる）。「やる」と決めたら 1→2→3 の順で 1 PR ずつ進めるのがおすすめ。
+
 ## 既知の未完成 / TODO
 
 - **mobile API の per-request 署名** — 現状 `x-account-id` ヘッダのみ。盗まれると pending list 取得 + reject が可能（approve は署名必須なので OK）。チャレンジ式にする予定

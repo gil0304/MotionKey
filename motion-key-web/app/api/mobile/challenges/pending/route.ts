@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { getServiceName } from "@/lib/service-info";
 import type { PendingChallengesResponse } from "@/types/challenge";
 
 // TODO: replace the x-account-id header with a per-request signature so a
@@ -27,11 +28,17 @@ export async function GET(req: Request) {
     orderBy: { createdAt: "desc" },
   });
 
+  // One name resolution per request — cached in lib/service-info for 5min.
+  const serviceName = await getServiceName(
+    undefined,
+    req.headers.get("host") ?? undefined,
+  );
+
   const res: PendingChallengesResponse = {
     challenges: challenges.map((c) => ({
       challengeId: c.id,
       nonce: c.nonce,
-      serviceName: "motion-key",
+      serviceName,
       browser: parseBrowser(c.userAgent ?? undefined),
       os: parseOS(c.userAgent ?? undefined),
       createdAt: c.createdAt.toISOString(),

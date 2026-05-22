@@ -7,6 +7,7 @@ import {
   completeEnrollment,
   findActiveEnrollmentToken,
 } from "@/lib/enrollment";
+import { getServiceName } from "@/lib/service-info";
 import type {
   EnrollCompleteRequest,
   EnrollCompleteResponse,
@@ -48,7 +49,10 @@ export async function POST(req: Request) {
     accountId: account.id,
     userId: enrollment.userId,
     userEmail: enrollment.user.email,
-    serviceName: req.headers.get("host") ?? "motion-key",
+    serviceName: await getServiceName(
+      apiBase,
+      req.headers.get("host") ?? undefined,
+    ),
     serviceBaseURL: apiBase,
   };
   return NextResponse.json(resBody);

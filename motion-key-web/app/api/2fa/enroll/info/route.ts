@@ -4,6 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { findActiveEnrollmentToken } from "@/lib/enrollment";
+import { getServiceName } from "@/lib/service-info";
 import type { EnrollInfoResponse } from "@/types/enrollment";
 
 export async function GET(req: Request) {
@@ -17,7 +18,10 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "token invalid or expired" }, { status: 410 });
   }
   const res: EnrollInfoResponse = {
-    serviceName: req.headers.get("host") ?? "motion-key",
+    serviceName: await getServiceName(
+      undefined,
+      req.headers.get("host") ?? undefined,
+    ),
     userEmail: enrollment.user.email,
     expiresAt: enrollment.expiresAt.toISOString(),
   };

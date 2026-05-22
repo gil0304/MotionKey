@@ -4,6 +4,7 @@ import { verifyPassword } from "@/lib/auth";
 import { setSessionCookie } from "@/lib/session";
 import { createChallenge } from "@/lib/challenge";
 import { sendApprovalPush } from "@/lib/apns";
+import { getServiceName } from "@/lib/service-info";
 import { publish } from "@/lib/websocket";
 import type { LoginRequest, LoginResponse } from "@/types/auth";
 
@@ -59,13 +60,17 @@ export async function POST(req: Request) {
         `Phone will only see this challenge via /api/mobile/challenges/pending polling.`,
     );
   }
+  const serviceName = await getServiceName(
+    undefined,
+    req.headers.get("host") ?? undefined,
+  );
   await Promise.all(
     accountsWithToken.map((a) =>
       sendApprovalPush({
         pushToken: a.pushToken!,
         accountId: a.id,
         challengeId: challenge.id,
-        serviceName: req.headers.get("host") ?? "motion-key",
+        serviceName,
         browser: parseBrowser(userAgent),
         os: parseOS(userAgent),
       }),
