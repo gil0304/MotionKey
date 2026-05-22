@@ -1,0 +1,48 @@
+{
+  "name": "@motion-key/demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reference RP that integrates @motion-key/server + @motion-key/react.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "ws": "tsx server/ws.ts",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio",
+    "e2e": "tsx scripts/e2e.ts",
+    "apns:smoke": "tsx scripts/apns-smoke.ts"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts",
+    "schema": "prisma/schema"
+  },
+  "dependencies": {
+    "@motion-key/core": "workspace:*",
+    "@motion-key/react": "workspace:*",
+    "@motion-key/server": "workspace:*",
+    "@prisma/client": "^6.1.0",
+    "apn": "^2.2.0",
+    "bcryptjs": "^2.4.3",
+    "jose": "^5.9.6",
+    "next": "^15.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/apn": "^0.0.31",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/ws": "^8.5.13",
+    "dotenv": "^17.4.2",
+    "prisma": "^6.1.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

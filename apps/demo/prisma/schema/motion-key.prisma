@@ -1,0 +1,125 @@
+// Motion Key library schema fragment.
+//
+// In the demo this lives next to host.prisma. When you `npm install
+// @motion-key/server` in your own app, copy this file as-is into your
+// prisma/schema/ folder (and make sure your generator has
+// `previewFeatures = ["prismaSchemaFolder"]`).
+//
+// The only assumption: your User model is named `User` and has `id`
+// (String / cuid recommended). Adjust the FK target if yours differs.
+
+/// One row per enrolled iPhone (authenticator instance) for this user.
+/// A user can have multiple — e.g. their phone and a backup phone.
+model MotionKeyAccount {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  label       String
+  publicKey   String    @map("public_key") // base64 raw Ed25519 (32 bytes)
+  pushToken   String?   @map("push_token") // APNs device token (hex)
+  lastUsedAt  DateTime? @map("last_used_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  revokedAt   DateTime? @map("revoked_at")
+
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrollmentToken     EnrollmentToken?  @relation("CompletedBy")
+  approvedChallenges  LoginChallenge[]  @relation("ApprovedAccount")
+  loginEvents         LoginEvent[]
+
+  @@index([userId])
+  @@map("motion_key_accounts")
+}
+
+/// One-shot enrollment ticket. Created when the user starts 2FA enrollment,
+/// shown as a QR (and optionally emailed). Consumed by the iPhone via
+/// POST /api/2fa/enroll/complete (or whatever you mount the handlers at).
+model EnrollmentToken {
+  id              String           @id @default(cuid())
+  userId          String           @map("user_id")
+  token           String           @unique
+  status          EnrollmentStatus @default(pending)
+  expiresAt       DateTime         @map("expires_at")
+  completedAt     DateTime?        @map("completed_at")
+  completedById   String?          @unique @map("completed_by_id")
+  ipAddress       String?          @map("ip_address")
+  userAgent       String?          @map("user_agent")
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  completedBy MotionKeyAccount? @relation("CompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("enrollment_tokens")
+}
+
+enum EnrollmentStatus {
+  pending
+  completed
+  expired
+  cancelled
+}
+
+model LoginChallenge {
+  id                String          @id @default(cuid())
+  userId            String          @map("user_id")
+  nonce             String          @unique
+  status            ChallengeStatus @default(pending)
+  expiresAt         DateTime        @map("expires_at")
+  approvedAccountId String?         @map("approved_account_id")
+  ipAddress         String?         @map("ip_address")
+  userAgent         String?         @map("user_agent")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  approvedAt        DateTime?       @map("approved_at")
+  rejectedAt        DateTime?       @map("rejected_at")
+
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvedAccount MotionKeyAccount? @relation("ApprovedAccount", fields: [approvedAccountId], references: [id])
+  loginEvents     LoginEvent[]
+
+  @@index([userId, status])
+  @@index([expiresAt])
+  @@map("login_challenges")
+}
+
+enum ChallengeStatus {
+  pending
+  opened
+  approved
+  rejected
+  expired
+}
+
+model LoginEvent {
+  id          String         @id @default(cuid())
+  userId      String         @map("user_id")
+  challengeId String?        @map("challenge_id")
+  accountId   String?        @map("account_id")
+  eventType   LoginEventType @map("event_type")
+  result      String?
+  ipAddress   String?        @map("ip_address")
+  userAgent   String?        @map("user_agent")
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge LoginChallenge?   @relation(fields: [challengeId], references: [id], onDelete: SetNull)
+  account   MotionKeyAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("login_events")
+}
+
+enum LoginEventType {
+  login_started
+  push_sent
+  phone_opened
+  face_id_success
+  motion_success
+  approved
+  rejected
+  expired
+  failed
+  enrollment_started
+  enrollment_completed
+  enrollment_expired
+}

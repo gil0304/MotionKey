@@ -39,12 +39,12 @@ until [ "$(docker inspect -f '{{.State.Health.Status}}' motionkey-postgres 2>/de
 done
 echo "[dev] Postgres healthy"
 
-cd motion-key-web
-
 if [ ! -d node_modules ]; then
-  echo "[dev] npm install"
-  npm install
+  echo "[dev] pnpm install"
+  pnpm install
 fi
+
+cd apps/demo
 
 if [ ! -d node_modules/.prisma ]; then
   echo "[dev] prisma generate"
@@ -63,11 +63,11 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "[dev] starting Next.js -> http://localhost:3000"
-npm run dev &
+pnpm run dev &
 NEXT_PID=$!
 
 echo "[dev] starting WebSocket bridge -> ws://localhost:4001"
-npm run ws &
+pnpm run ws &
 WS_PID=$!
 
 # Block until either child dies (or the user Ctrl+Cs, which the trap handles).
