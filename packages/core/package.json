@@ -2,7 +2,17 @@
   "name": "@motion-key/core",
   "version": "0.1.0",
   "description": "Shared types + Ed25519 canonical signing for Motion Key 2FA.",
+  "keywords": ["2fa", "authenticator", "ed25519", "passkey", "motion-key"],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gil/MotionKeyLogin.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/gil/MotionKeyLogin#readme",
+  "engines": {
+    "node": ">=18"
+  },
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -13,6 +23,7 @@
     }
   },
   "publishConfig": {
+    "access": "public",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "exports": {
@@ -25,11 +36,13 @@
   "files": [
     "dist",
     "src",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc --build",
-    "clean": "rm -rf dist tsconfig.tsbuildinfo"
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "prepublishOnly": "pnpm run clean && pnpm run build"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

@@ -2,7 +2,17 @@
   "name": "@motion-key/react",
   "version": "0.1.0",
   "description": "React components for Motion Key 2FA — EnrollmentPanel, WaitingApproval, KeyholeAnimation.",
+  "keywords": ["2fa", "authenticator", "react", "nextjs", "motion-key"],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gil/MotionKeyLogin.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://github.com/gil/MotionKeyLogin#readme",
+  "engines": {
+    "node": ">=18"
+  },
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -13,6 +23,7 @@
     }
   },
   "publishConfig": {
+    "access": "public",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "exports": {
@@ -25,11 +36,13 @@
   "files": [
     "dist",
     "src",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc --build",
-    "clean": "rm -rf dist tsconfig.tsbuildinfo"
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "prepublishOnly": "pnpm run clean && pnpm run build"
   },
   "dependencies": {
     "@motion-key/core": "workspace:*"

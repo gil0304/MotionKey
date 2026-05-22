@@ -35,26 +35,25 @@ users ──┬─< motion_key_accounts (= 1 enrollment / iPhone)
 
 ## クイックスタート（シミュレータまで）
 
-前提: Node 22+ / npm / Docker Desktop / Xcode 16+ / [xcodegen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
+前提: Node 22+ / pnpm / Docker Desktop / Xcode 16+ / [xcodegen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen pnpm`)
 
 ```sh
 # 1. 環境変数 (Resend と APNs は空のまま console fallback で動く)
-cp motion-key-web/.env.example motion-key-web/.env
+cp apps/demo/.env.example apps/demo/.env
 # JWT_SECRET だけ強いものに変えておく:
 #   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 # 2. DB + Web dev サーバー + WS bridge を1コマンドで
 ./dev.sh
 #   docker compose up -d (postgres on 5433)
-#   npm install / prisma generate (初回のみ)
-#   npm run dev   (http://localhost:3000)
-#   npm run ws    (ws://localhost:4001)
+#   pnpm install / prisma generate (初回のみ)
+#   pnpm run dev  (http://localhost:3000)
+#   pnpm run ws   (ws://localhost:4001)
 
-# 3. 別ターミナルで E2E
-cd motion-key-web
-npm run db:migrate    # 初回のみ
-npm run db:seed       # 任意 (Web 手動テスト用ユーザー)
-npx tsx scripts/e2e.ts
+# 3. 別ターミナルで E2E (repo root から)
+pnpm run db:migrate   # 初回のみ
+pnpm run db:seed      # 任意 (Web 手動テスト用ユーザー)
+pnpm run e2e
 
 # 4. iOS をシミュレータで
 xcodegen generate
@@ -78,37 +77,56 @@ E2E が緑なら全 12 ステップ（signup → enroll → 2FA login → motion
 8. **iPhone で承認画面開く** → 内容確認 → Face ID → **スマホを右に回す**
 9. カチッ → PC 側自動で `/dashboard` に遷移
 
-## プロジェクト構成
+## プロジェクト構成（pnpm workspaces モノレポ）
 
 ```
 .
 ├── README.md
+├── CHANGELOG.md
+├── LICENSE                       # MIT
+├── package.json                  # workspace root
+├── pnpm-workspace.yaml
 ├── docker-compose.yml            # Postgres (host 5433)
 ├── dev.sh                        # 全 dev サービスを 1 コマンドで
 ├── project.yml                   # xcodegen 入力
 ├── docs/
 │   ├── apple-setup.md            # Apple Dev Program / APNs / 実機ビルド
-│   └── ngrok-setup.md            # 実機からローカル Web に繋ぐ
-├── motion-key-web/               # Next.js 15 + Prisma + ws
-│   ├── app/
-│   │   ├── (login|signup|waiting|dashboard|settings/2fa)/page.tsx
-│   │   └── api/
-│   │       ├── auth/(signup|login|login/complete|logout)
-│   │       ├── 2fa/enroll/(start|info|complete)
-│   │       ├── 2fa/accounts/[id]
-│   │       └── mobile/challenges/(pending|approve|reject)
-│   ├── components/               # LoginForm / EnrollmentPanel / WaitingApproval / etc.
-│   ├── lib/                      # session / enrollment / qr / email / apns / signature / challenge / websocket
-│   ├── prisma/(schema|seed|migrations)
-│   ├── server/ws.ts              # 単独 WebSocket サーバ (publish ブリッジ付き)
-│   └── scripts/e2e.ts            # 全 12 step スモーク
-└── MotionKeyApp/                 # SwiftUI iOS app
+│   ├── ngrok-setup.md            # 実機からローカル Web に繋ぐ
+│   └── publishing.md             # npm publish 手順
+├── packages/
+│   ├── core/                     # @motion-key/core  - types + canonicalize + verify
+│   ├── server/                   # @motion-key/server - createMotionKey + handlers + SDK
+│   │   └── prisma/motion-key.prisma   # ← consumer は schema/ にコピー
+│   └── react/                    # @motion-key/react  - <EnrollmentPanel>/<WaitingApproval>/<KeyholeAnimation>
+├── apps/
+│   └── demo/                     # @motion-key/demo - リファレンス RP (Next.js 15 + Prisma)
+│       ├── app/                  # login / signup / waiting / dashboard / settings/2fa /
+│       │                         # api/motion-key/[...path] (catch-all) +
+│       │                         # api/auth/{signup,login,login/complete,logout}
+│       ├── components/           # 残るのは LoginForm / SignupForm / LogoutButton /
+│       │                         # DemoWaitingApproval (host wrapper)
+│       ├── lib/                  # db / auth / session / motion-key (15-line wiring) / websocket
+│       ├── prisma/schema/{host.prisma, motion-key.prisma}/migrations/
+│       ├── server/ws.ts          # 単独 WebSocket サーバ (publish ブリッジ)
+│       └── scripts/e2e.ts        # 全 12 step スモーク
+└── MotionKeyApp/                 # SwiftUI iOS authenticator (別配布)
     ├── Info.plist                # custom URL scheme: motionkey://
     ├── Models/(Account|Enrollment|LoginChallenge|MotionResult).swift
     ├── Services/(AppLock|AccountStore|APIClient|Crypto|Keychain|Motion|PushNotification).swift
     ├── Views/(AppLock|AccountsList|AccountDetail|Enrollment|QRScan|ApprovalRequest|MotionKey|Settings).swift
     └── Utilities/Constants.swift
 ```
+
+## ライブラリの使い方（他の RP からの統合）
+
+```sh
+pnpm add @motion-key/server @motion-key/react @motion-key/core @prisma/client
+# 任意: APNs を使う場合のみ
+pnpm add apn
+```
+
+詳しくは [packages/server/README.md](packages/server/README.md) と [packages/react/README.md](packages/react/README.md)。
+公開手順は [docs/publishing.md](docs/publishing.md)。
 
 ## 設計メモ
 

@@ -6,6 +6,9 @@
   "packageManager": "pnpm@10.18.0",
   "scripts": {
     "build": "pnpm -r --filter './packages/*' build",
+    "clean": "pnpm -r --filter './packages/*' clean",
+    "pack:dry": "pnpm -r --filter './packages/*' pack --pack-destination /tmp/mk-packs",
+    "release": "pnpm -r --filter './packages/*' publish --access public --no-git-checks",
     "dev": "pnpm --filter '@motion-key/demo' dev",
     "ws": "pnpm --filter '@motion-key/demo' ws",
     "e2e": "pnpm --filter '@motion-key/demo' e2e",
