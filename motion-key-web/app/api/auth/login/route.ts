@@ -2,10 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/auth";
 import { setSessionCookie } from "@/lib/session";
-import { createChallenge } from "@/lib/challenge";
-import { sendApprovalPush } from "@/lib/apns";
-import { getServiceName } from "@/lib/service-info";
-import { publish } from "@/lib/websocket";
+import { motionKey } from "@/lib/motion-key-instance";
 import type { LoginRequest, LoginResponse } from "@/types/auth";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
@@ -21,21 +18,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "email and password are required" }, { status: 400 });
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email: body.email },
-    include: {
-      motionKeyAccounts: {
-        where: { revokedAt: null },
-        select: { id: true, pushToken: true },
-      },
-    },
-  });
+  const user = await prisma.user.findUnique({ where: { email: body.email } });
   if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
     return NextResponse.json({ error: "invalid credentials" }, { status: 401 });
   }
 
-  // Branch: no 2FA enrolled → log in immediately.
-  if (user.motionKeyAccounts.length === 0) {
+  // ── Library SDK does the 2FA heavy lifting ───────────────────────────
+  const enrolled = await motionKey.sdk.isUserEnrolled(user.id);
+
+  if (!enrolled) {
     const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
     const body: LoginResponse = {
       mode: "logged_in",
@@ -48,40 +39,27 @@ export async function POST(req: Request) {
     return res;
   }
 
-  // Branch: 2FA enrolled → create challenge and push to enrolled devices.
   const ipAddress = req.headers.get("x-forwarded-for") ?? undefined;
   const userAgent = req.headers.get("user-agent") ?? undefined;
-  const challenge = await createChallenge({ userId: user.id, ipAddress, userAgent });
-
-  const accountsWithToken = user.motionKeyAccounts.filter((a) => a.pushToken);
-  if (accountsWithToken.length === 0) {
-    console.warn(
-      `[login] no enrolled devices have a push token (user=${user.email}). ` +
-        `Phone will only see this challenge via /api/mobile/challenges/pending polling.`,
-    );
-  }
-  const serviceName = await getServiceName(
-    undefined,
-    req.headers.get("host") ?? undefined,
-  );
-  await Promise.all(
-    accountsWithToken.map((a) =>
-      sendApprovalPush({
-        pushToken: a.pushToken!,
-        accountId: a.id,
-        challengeId: challenge.id,
-        serviceName,
-        browser: parseBrowser(userAgent),
-        os: parseOS(userAgent),
-      }),
-    ),
-  );
-  await publish({ type: "login:pending", challengeId: challenge.id });
+  const { challengeId, expiresAt } = await motionKey.sdk.createChallenge({
+    userId: user.id,
+    ipAddress,
+    userAgent,
+  });
+  await motionKey.sdk.sendChallengePush(challengeId, {
+    browser: parseBrowser(userAgent),
+    os: parseOS(userAgent),
+    host: req.headers.get("host") ?? undefined,
+  });
+  // The library publishes its own WS events for approve/reject. We post the
+  // initial "pending" here so the PC waiting screen knows it's been queued.
+  const { publish } = await import("@/lib/websocket");
+  await publish({ type: "login:pending", challengeId });
 
   const resBody: LoginResponse = {
     mode: "2fa_required",
-    challengeId: challenge.id,
-    expiresAt: challenge.expiresAt.toISOString(),
+    challengeId,
+    expiresAt: expiresAt.toISOString(),
   };
   return NextResponse.json(resBody);
 }
