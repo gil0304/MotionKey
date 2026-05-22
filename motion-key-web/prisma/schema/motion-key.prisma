@@ -1,39 +1,19 @@
-// Motion Key Login - Prisma schema
+// Motion Key library schema fragment.
 //
-// Authenticator model: this Web service is a Relying Party (RP). The iOS app
-// is an authenticator that can be enrolled with multiple RPs (each enrollment
-// becomes one MotionKeyAccount row here, with its own Ed25519 public key).
-
-generator client {
-  provider = "prisma-client-js"
-}
-
-datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
-}
-
-model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
-
-  motionKeyAccounts MotionKeyAccount[]
-  enrollmentTokens  EnrollmentToken[]
-  loginChallenges   LoginChallenge[]
-  loginEvents       LoginEvent[]
-
-  @@map("users")
-}
+// In the demo this lives next to host.prisma. When you `npm install
+// @motion-key/server` in your own app, copy this file as-is into your
+// prisma/schema/ folder (and make sure your generator has
+// `previewFeatures = ["prismaSchemaFolder"]`).
+//
+// The only assumption: your User model is named `User` and has `id`
+// (String / cuid recommended). Adjust the FK target if yours differs.
 
 /// One row per enrolled iPhone (authenticator instance) for this user.
 /// A user can have multiple — e.g. their phone and a backup phone.
 model MotionKeyAccount {
   id          String    @id @default(cuid())
   userId      String    @map("user_id")
-  label       String    // user-chosen, e.g. "Ryogo's iPhone"
+  label       String
   publicKey   String    @map("public_key") // base64 raw Ed25519 (32 bytes)
   pushToken   String?   @map("push_token") // APNs device token (hex)
   lastUsedAt  DateTime? @map("last_used_at")
@@ -50,13 +30,13 @@ model MotionKeyAccount {
   @@map("motion_key_accounts")
 }
 
-/// One-shot enrollment ticket. Created when the user starts 2FA enrollment
-/// from /settings/2fa, displayed as a QR (and optionally emailed). Consumed
-/// by the iPhone via POST /api/2fa/enroll/complete.
+/// One-shot enrollment ticket. Created when the user starts 2FA enrollment,
+/// shown as a QR (and optionally emailed). Consumed by the iPhone via
+/// POST /api/2fa/enroll/complete (or whatever you mount the handlers at).
 model EnrollmentToken {
   id              String           @id @default(cuid())
   userId          String           @map("user_id")
-  token           String           @unique // url-safe random, the secret in the QR
+  token           String           @unique
   status          EnrollmentStatus @default(pending)
   expiresAt       DateTime         @map("expires_at")
   completedAt     DateTime?        @map("completed_at")

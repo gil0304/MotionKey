@@ -1,0 +1,33 @@
+// Host application's own schema. This is where the RP keeps its users,
+// passwords, profile data, etc. The library does NOT own this file —
+// it only requires that a `User` model exists with at least { id, email }
+// so the motion-key tables can foreign-key into it.
+
+generator client {
+  provider = "prisma-client-js"
+  // Multi-file schemas under prisma/schema/ are GA in Prisma 6+.
+  // The library ships its own fragment (motion-key.prisma) that the host
+  // drops into the same folder.
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Motion Key relations — defined here only because the host owns the User
+  // model. Targets are declared in motion-key.prisma.
+  motionKeyAccounts MotionKeyAccount[]
+  enrollmentTokens  EnrollmentToken[]
+  loginChallenges   LoginChallenge[]
+  loginEvents       LoginEvent[]
+
+  @@map("users")
+}
