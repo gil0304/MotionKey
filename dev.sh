@@ -44,6 +44,49 @@ if [ ! -d node_modules ]; then
   pnpm install
 fi
 
+# If ngrok is running locally, sync its current https tunnel URL into
+# apps/demo/.env's APP_BASE_URL. The free-tier URL changes every restart,
+# so this keeps the QR / iOS app pointing at the right place. Safe to skip
+# when ngrok isn't running (e.g. simulator-only flow).
+sync_ngrok_url() {
+  local env_file="apps/demo/.env"
+  [ -f "$env_file" ] || return 0
+  local url
+  url=$(curl -s --max-time 2 http://localhost:4040/api/tunnels 2>/dev/null \
+    | python3 -c "
+import sys, json
+try:
+  data = json.load(sys.stdin)
+  for t in data.get('tunnels', []):
+    pu = t.get('public_url', '')
+    if pu.startswith('https://'):
+      print(pu)
+      break
+except Exception:
+  pass
+" 2>/dev/null) || true
+  if [ -z "$url" ]; then
+    echo "[dev] ngrok web API (:4040) not responding — leaving APP_BASE_URL as-is"
+    return 0
+  fi
+  local current
+  current=$(grep -E '^APP_BASE_URL=' "$env_file" | sed 's/^APP_BASE_URL=//;s/^"//;s/"$//')
+  if [ "$current" = "$url" ]; then
+    echo "[dev] ngrok URL unchanged: $url"
+    return 0
+  fi
+  # In-place rewrite of the APP_BASE_URL= line, or append if missing.
+  if grep -qE '^APP_BASE_URL=' "$env_file"; then
+    sed -i '' "s|^APP_BASE_URL=.*|APP_BASE_URL=\"$url\"|" "$env_file"
+  else
+    echo "APP_BASE_URL=\"$url\"" >> "$env_file"
+  fi
+  echo "[dev] ngrok URL synced into $env_file"
+  echo "      was: $current"
+  echo "      now: $url"
+}
+sync_ngrok_url
+
 cd apps/demo
 
 if [ ! -d node_modules/.prisma ]; then
