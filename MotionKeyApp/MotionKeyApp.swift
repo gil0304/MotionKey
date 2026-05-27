@@ -22,13 +22,17 @@ struct MotionKeyApp: App {
                 .environmentObject(push)
                 .task {
                     pushSync.attach(store: store)
-                    // Drain notification-tap that cold-launched the app —
-                    // doing this from init crashed on iOS 26.
-                    push.drainColdLaunchPayloadIfAny()
                     await push.requestAuthorization()
                     if !lock.isUnlocked {
                         await lock.authenticate()
                     }
+                    // Drain notification-tap that cold-launched the app
+                    // *after* the lock screen has dismissed and
+                    // AccountsListView has had a tick to lay out.
+                    // Mounting AccountsListView + PushApprovalContainer
+                    // in the same render pass was crashing on iOS 26.
+                    try? await Task.sleep(nanoseconds: 120_000_000)
+                    push.drainColdLaunchPayloadIfAny()
                 }
                 .onChange(of: scenePhase) { phase in
                     if phase == .background {
