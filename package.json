@@ -15,6 +15,7 @@
     "apns:smoke": "pnpm --filter '@motion-key/demo' apns:smoke",
     "db:migrate": "pnpm --filter '@motion-key/demo' db:migrate",
     "db:seed": "pnpm --filter '@motion-key/demo' db:seed",
-    "db:studio": "pnpm --filter '@motion-key/demo' db:studio"
+    "db:studio": "pnpm --filter '@motion-key/demo' db:studio",
+    "db:reset": "pnpm --filter '@motion-key/demo' db:reset"
   }
 }
