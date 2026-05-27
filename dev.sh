@@ -30,6 +30,17 @@ stop_port() {
 stop_port 3000 "Next.js dev"
 stop_port 4001 "WebSocket bridge"
 
+# Bail out early if Docker Desktop is wedged — otherwise `docker compose`
+# will hang forever with no output and look identical to "still booting".
+# Mac sleep/wake commonly leaves the daemon socket present but unresponsive.
+if ! docker version --format '{{.Server.Version}}' >/dev/null 2>&1; then
+  echo "[dev] ✗ Docker daemon not responding."
+  echo "      → Quit and reopen Docker Desktop:"
+  echo "         osascript -e 'quit app \"Docker\"' && sleep 3 && open -a Docker"
+  echo "      Then re-run ./dev.sh"
+  exit 1
+fi
+
 echo "[dev] Postgres: docker compose up -d"
 docker compose up -d >/dev/null
 
