@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Motion Key app icon.
+
+  Design:
+    Background — deep midnight blue with a subtle radial highlight, so the
+                 icon reads as "dark + premium" against any iOS wallpaper.
+    Subject    — a brass key, tilted ~22° clockwise to telegraph mid-turn.
+                 Same brass (#ffd479) used in the KeyholeAnimation, so the
+                 web waiting screen and the app feel like one product.
+    Motion     — a dashed rotational arc with an arrowhead behind the key,
+                 hinting at the gesture (Roll axis turn) without being noisy
+                 at 29×29.
+
+  Render to PNG: scripts/build-app-icon.sh (rsvg-convert).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.42" r="0.7">
+      <stop offset="0"   stop-color="#1f2750"/>
+      <stop offset="0.55" stop-color="#0d1230"/>
+      <stop offset="1"   stop-color="#05071a"/>
+    </radialGradient>
+
+    <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"   stop-color="#ffeaa6"/>
+      <stop offset="0.45" stop-color="#ffd479"/>
+      <stop offset="1"   stop-color="#a07a25"/>
+    </linearGradient>
+
+    <linearGradient id="brassRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff2b8"/>
+      <stop offset="1" stop-color="#7d5a16"/>
+    </linearGradient>
+
+    <filter id="keyGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="14" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background. iOS masks to its own corner radius; keep edge bleed safe. -->
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+
+  <!-- Vignette pop so the centre lifts off the corners. -->
+  <rect width="1024" height="1024" fill="url(#bg)" opacity="0.6"/>
+
+  <!-- Rotation arc behind the key. -->
+  <g transform="translate(512 520)" opacity="0.42">
+    <circle cx="0" cy="0" r="360" fill="none" stroke="#ffd479" stroke-width="6"
+            stroke-dasharray="46 28" stroke-linecap="round"/>
+    <!-- Arrowhead at ~30° (top-right) showing direction of turn. -->
+    <g transform="rotate(30) translate(360 0)">
+      <polygon points="0,-26 38,0 0,26" fill="#ffd479"/>
+    </g>
+  </g>
+
+  <!-- The key, rotated 22° clockwise to look mid-turn. -->
+  <g transform="translate(512 540) rotate(22)" filter="url(#keyGlow)">
+    <!-- Bow (round head) -->
+    <circle cx="0" cy="-220" r="148" fill="url(#brass)"
+            stroke="url(#brassRim)" stroke-width="10"/>
+    <!-- Inner cutout in the bow -->
+    <circle cx="0" cy="-220" r="62" fill="#05071a"/>
+    <!-- A thin highlight crescent on the bow -->
+    <path d="M -120 -270 A 130 130 0 0 1 70 -340" fill="none"
+          stroke="#fff4c8" stroke-width="14" stroke-linecap="round" opacity="0.7"/>
+
+    <!-- Shank (the long stem) -->
+    <rect x="-36" y="-100" width="72" height="320" rx="14"
+          fill="url(#brass)" stroke="url(#brassRim)" stroke-width="6"/>
+
+    <!-- Teeth (bit). Two cuts on the right side, classic skeleton-key look. -->
+    <rect x="36" y="118" width="58"  height="38" rx="6" fill="url(#brass)"
+          stroke="url(#brassRim)" stroke-width="6"/>
+    <rect x="36" y="172" width="86"  height="46" rx="6" fill="url(#brass)"
+          stroke="url(#brassRim)" stroke-width="6"/>
+  </g>
+</svg>

@@ -31,6 +31,10 @@ targets:
         CODE_SIGN_STYLE: Automatic
         SWIFT_EMIT_LOC_STRINGS: YES
         ENABLE_PREVIEWS: YES
+        # Asset catalog at MotionKeyApp/Assets.xcassets ships the app icon
+        # (and any future image assets). Single 1024×1024 PNG; Xcode 14+
+        # derives all the per-device sizes at build time.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     entitlements:
       path: MotionKeyApp/MotionKeyApp.entitlements
       properties:
