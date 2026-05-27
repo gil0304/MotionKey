@@ -50,29 +50,36 @@ struct RootView: View {
     @Binding var pendingEnrollment: EnrollmentURL?
 
     var body: some View {
-        Group {
+        // ZStack overlay (not `.fullScreenCover(item:)`) for the push-tap
+        // approval screen. `fullScreenCover(item:)` has a well-known
+        // SwiftUI quirk: if the bound item is already non-nil at the
+        // moment the modifier mounts (= we set pendingApproval while the
+        // lock screen was up, then the user unlocks), the cover sometimes
+        // never presents. Treating the approval view as a plain conditional
+        // layer makes presentation deterministic.
+        ZStack {
             if lock.isUnlocked {
                 AccountsListView(pendingEnrollment: $pendingEnrollment)
-                    // Mount only on the unlocked branch — a push tap received
-                    // while locked sits in push.pendingApproval and is
-                    // presented automatically once the user unlocks.
-                    .fullScreenCover(item: $push.pendingApproval) { ref in
-                        // Re-inject environment objects: `fullScreenCover`
-                        // content lives in a separate presentation host and
-                        // doesn't reliably inherit @EnvironmentObject across
-                        // every iOS version. Skipping these crashes the app
-                        // with "No ObservableObject of type … found" as soon
-                        // as the cover tries to render.
-                        PushApprovalContainer(ref: ref) {
-                            push.pendingApproval = nil
-                        }
-                        .environmentObject(lock)
-                        .environmentObject(store)
-                        .environmentObject(push)
-                    }
             } else {
                 AppLockView()
             }
+
+            if lock.isUnlocked, let ref = push.pendingApproval {
+                PushApprovalContainer(ref: ref) {
+                    push.pendingApproval = nil
+                }
+                // Force-inject env: child views are conditionally rendered,
+                // SwiftUI normally inherits, but re-asserting here is cheap
+                // and immune to iOS-version propagation quirks.
+                .environmentObject(lock)
+                .environmentObject(store)
+                .environmentObject(push)
+                .background(Color(uiColor: .systemBackground))
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .zIndex(1)
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: push.pendingApproval?.id)
+        .animation(.easeOut(duration: 0.2), value: lock.isUnlocked)
     }
 }

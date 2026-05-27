@@ -31,6 +31,14 @@ final class PushNotificationService: NSObject, ObservableObject {
         super.init()
         UNUserNotificationCenter.current().delegate = self
 
+        // Cold-launch from a notification tap — AppDelegate captured the
+        // payload before UNUserNotificationCenter.delegate was set; replay it
+        // now so we route to the right approval screen even on first launch.
+        if let payload = AppDelegate.coldLaunchPushPayload {
+            AppDelegate.coldLaunchPushPayload = nil
+            ingest(userInfo: payload, origin: "cold-launch")
+        }
+
         // Bridge from AppDelegate (UIKit lifecycle) → SwiftUI @Published state.
         tokenObserver = NotificationCenter.default.addObserver(
             forName: .motionKeyPushTokenReceived,
@@ -105,20 +113,42 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
     ) async {
+        // Extract the two String fields here (Sendable) so we don't carry
+        // the non-Sendable [AnyHashable: Any] across the actor boundary.
         let userInfo = response.notification.request.content.userInfo
-        print("[push] tap received; userInfo keys=\(Array(userInfo.keys))")
-        guard let accountId = userInfo["accountId"] as? String,
-              let challengeId = userInfo["challengeId"] as? String
-        else {
-            print("[push] notification tap missing accountId/challengeId; userInfo=\(userInfo)")
-            return
-        }
-        print("[push] routing to account=\(accountId) challenge=\(challengeId)")
+        let accountId = userInfo["accountId"] as? String
+        let challengeId = userInfo["challengeId"] as? String
+        let keyList = userInfo.keys.map { "\($0)" }
         await MainActor.run {
-            self.pendingApproval = PushApprovalRef(
+            self.ingest(
                 accountId: accountId,
                 challengeId: challengeId,
+                keyList: keyList,
+                origin: "tap",
             )
         }
+    }
+}
+
+extension PushNotificationService {
+    /// Shared parser for both cold-launch and runtime taps.
+    func ingest(userInfo: [AnyHashable: Any], origin: String) {
+        let keyList = userInfo.keys.map { "\($0)" }
+        let accountId = userInfo["accountId"] as? String
+        let challengeId = userInfo["challengeId"] as? String
+        ingest(accountId: accountId, challengeId: challengeId, keyList: keyList, origin: origin)
+    }
+
+    func ingest(accountId: String?, challengeId: String?, keyList: [String], origin: String) {
+        print("[push] ingest (\(origin)); keys=\(keyList)")
+        guard let accountId, let challengeId else {
+            print("[push] ingest skipped: missing accountId/challengeId")
+            return
+        }
+        print("[push] routing (\(origin)) → account=\(accountId) challenge=\(challengeId)")
+        self.pendingApproval = PushApprovalRef(
+            accountId: accountId,
+            challengeId: challengeId,
+        )
     }
 }
