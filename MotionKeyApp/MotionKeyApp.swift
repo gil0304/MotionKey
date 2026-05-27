@@ -22,6 +22,9 @@ struct MotionKeyApp: App {
                 .environmentObject(push)
                 .task {
                     pushSync.attach(store: store)
+                    // Drain notification-tap that cold-launched the app —
+                    // doing this from init crashed on iOS 26.
+                    push.drainColdLaunchPayloadIfAny()
                     await push.requestAuthorization()
                     if !lock.isUnlocked {
                         await lock.authenticate()

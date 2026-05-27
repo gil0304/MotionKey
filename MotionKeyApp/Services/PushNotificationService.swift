@@ -31,13 +31,11 @@ final class PushNotificationService: NSObject, ObservableObject {
         super.init()
         UNUserNotificationCenter.current().delegate = self
 
-        // Cold-launch from a notification tap — AppDelegate captured the
-        // payload before UNUserNotificationCenter.delegate was set; replay it
-        // now so we route to the right approval screen even on first launch.
-        if let payload = AppDelegate.coldLaunchPushPayload {
-            AppDelegate.coldLaunchPushPayload = nil
-            ingest(userInfo: payload, origin: "cold-launch")
-        }
+        // NOTE: do NOT touch @Published state from init. SwiftUI hasn't
+        // finished wiring the @StateObject when init runs, and setting
+        // pendingApproval here was crashing on cold launch from a push tap
+        // on iOS 26. The cold-launch payload (captured in AppDelegate) is
+        // drained later via drainColdLaunchPayloadIfAny() from App.task.
 
         // Bridge from AppDelegate (UIKit lifecycle) → SwiftUI @Published state.
         tokenObserver = NotificationCenter.default.addObserver(
@@ -66,6 +64,15 @@ final class PushNotificationService: NSObject, ObservableObject {
     deinit {
         if let tokenObserver { NotificationCenter.default.removeObserver(tokenObserver) }
         if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
+    }
+
+    /// Call once from App.task after the @StateObject is fully wired.
+    /// Picks up any notification tap that cold-launched the app.
+    func drainColdLaunchPayloadIfAny() {
+        guard let payload = AppDelegate.coldLaunchPushPayload else { return }
+        AppDelegate.coldLaunchPushPayload = nil
+        print("[push] draining cold-launch payload after init")
+        ingest(userInfo: payload, origin: "cold-launch")
     }
 
     func requestAuthorization() async {
